@@ -87,6 +87,10 @@ internal static class SelfTest
             var mics = Ffmpeg.ListAudioDevicesAsync().GetAwaiter().GetResult();
             Line($"[BİLGİ] mikrofon sayısı: {mics.Count}");
 
+            // 7) Adım kaydı (öğrenme modu) + teslim klasörü + envanter
+            try { StepTest(Check, Line); }
+            catch (Exception ex) { Check("adım kaydı testi istisnasız", false, ex.ToString()); }
+
             foreach (var d in new[] { tmp, tmp2, tmp3 })
             {
                 try { Directory.Delete(d, true); } catch { }
@@ -99,6 +103,90 @@ internal static class SelfTest
         }
 
         return Finish(sb, reportPath, failures);
+    }
+
+    static void StepTest(CheckFn check, Action<string> line)
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), "oek-steptest-" + Guid.NewGuid().ToString("N")[..8]);
+        string deliv = tmp + "-teslim";
+        Directory.CreateDirectory(tmp);
+        var s = new AppSettings { OutputFolder = tmp, DeliveryFolder = deliv, IdleSeconds = 60, MinFreeGB = 0 };
+        s.Validate();
+
+        SessionInfo? closed = null;
+        using (var rec = new StepRecorder())
+        {
+            rec.Configure(s);
+            rec.SessionClosed += i => closed = i;
+            rec.TestSetContext("Deneme Penceresi - Mikro", "deneme");
+            rec.SetTask("Test görevi");
+            rec.OnClick(120, 140, "sol");
+            rec.AddToken("A");
+            rec.AddToken("b");
+            rec.AddToken("[Tab]");
+            rec.AddToken("1");
+            Thread.Sleep(2500);
+            rec.TestFlushTyped();
+            rec.AddNote("Bu bir deneme notudur");
+            Thread.Sleep(1200);
+            rec.CloseSession();
+        }
+
+        check("[adım] oturum kapandı ve özet üretildi", closed != null);
+        if (closed == null) return;
+        line($"[BİLGİ] [adım] olay={closed.Events} tık={closed.Clicks} yazı={closed.Typings} not={closed.Notes} görüntü={closed.Shots} klasör={closed.Folder}");
+
+        string sessDir = Path.Combine(Paths.StepsRoot(s), closed.Date, closed.Folder);
+        string md = Path.Combine(sessDir, "adimlar.md");
+        check("[adım] adimlar.md yazıldı", File.Exists(md), sessDir);
+        string text = File.Exists(md) ? File.ReadAllText(md) : "";
+        check("[adım] görev adı klasör adına işlendi", closed.Folder.Contains("Test"), closed.Folder);
+        check("[adım] tıklama kaydı var", text.Contains("TIK (sol)"));
+        check("[adım] yazılan metin doğru (Ab[Tab]1)", text.Contains("Ab[Tab]1"), text.Contains("YAZILDI") ? "" : "YAZILDI satırı yok");
+        check("[adım] not kaydı var", text.Contains("Bu bir deneme notudur"));
+        check("[adım] oturum.json yazıldı", File.Exists(Path.Combine(sessDir, "oturum.json")));
+
+        var shots = Directory.Exists(Path.Combine(sessDir, "shots")) ? Directory.GetFiles(Path.Combine(sessDir, "shots"), "*.jpg") : Array.Empty<string>();
+        check("[adım] ekran görüntüsü alındı", shots.Length >= 1, $"jpg={shots.Length}" + (shots.Length > 0 ? $" ilk={new FileInfo(shots[0]).Length} bayt" : ""));
+
+        string jl = File.Exists(Path.Combine(sessDir, "adimlar.jsonl")) ? File.ReadAllText(Path.Combine(sessDir, "adimlar.jsonl")) : "";
+        line($"[BİLGİ] [adım] tıklanan noktada UI Automation öğesi okundu mu: {(jl.Contains("\"Element\"") ? "evet" : "hayır (CI masaüstünde olağan)")}");
+
+        // UI Automation ağaç dökümü (görev çubuğu üzerinde; bilgi amaçlı)
+        try
+        {
+            var tb = Native.FindWindow("Shell_TrayWnd", null);
+            if (tb != IntPtr.Zero)
+            {
+                string pf = Path.Combine(tmp, "probe.md");
+                var pr = Uia.Probe(tb, "explorer", pf);
+                line($"[BİLGİ] [ekran okuma] görev çubuğu: öğe={pr.Total} adı olan={pr.Named} rapor={(File.Exists(pf) ? "var" : "yok")}");
+                check("[ekran okuma] rapor dosyası yazıldı", File.Exists(pf));
+            }
+            else line("[BİLGİ] [ekran okuma] görev çubuğu penceresi bulunamadı (atlandı)");
+        }
+        catch (Exception ex)
+        {
+            line("[BİLGİ] [ekran okuma] istisna: " + ex.Message);
+        }
+
+        // teslim + envanter
+        Packages.Run(s);
+        string machine = Path.Combine(deliv, Paths.SafeName(Environment.MachineName, 60));
+        string delivered = Path.Combine(machine, closed.Date, closed.Folder, "adimlar.md");
+        check("[teslim] paket teslim klasörüne kopyalandı", File.Exists(delivered), delivered);
+        check("[teslim] shots alt klasörü kopyalandı", Directory.Exists(Path.Combine(machine, closed.Date, closed.Folder, "shots")));
+        string inv = Path.Combine(machine, "envanter.md");
+        check("[teslim] envanter yazıldı ve görevi içeriyor", File.Exists(inv) && File.ReadAllText(inv).Contains("Test görevi"));
+        check("[teslim] OKU-BENI yazıldı", File.Exists(Path.Combine(machine, "OKU-BENI.md")));
+        check("[teslim] teslim işareti kondu", File.Exists(Path.Combine(sessDir, Packages.DoneMarker)));
+
+        line("[BİLGİ] [adım] test tamam");
+
+        foreach (var d in new[] { tmp, deliv })
+        {
+            try { Directory.Delete(d, true); } catch { }
+        }
     }
 
     static void RecordOnce(string name, AppSettings s, CaptureOverrides ov, int seconds, string folder, int expectMin,

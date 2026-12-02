@@ -6,19 +6,20 @@ internal sealed class AppSettings
 {
     // --- Genel ---
     public bool AutoRecordEnabled { get; set; } = true;
-    public int IdleSeconds { get; set; } = 60;
+    public int IdleSeconds { get; set; } = 180;
     public int MovementThresholdPx { get; set; } = 5;
     public bool CountClicks { get; set; } = true;
-    public bool CountKeyboard { get; set; } = false;
+    public bool CountKeyboard { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
     public bool HotkeysEnabled { get; set; } = true;
     public bool ShowNotifications { get; set; } = false;
     public bool CheckUpdates { get; set; } = true;
+    public bool AutoInstallUpdates { get; set; } = true;
 
     // --- Kayıt ---
     /// <summary>"" = ana monitör, "ALL" = tüm monitörler, aksi halde Screen.DeviceName</summary>
     public string Monitor { get; set; } = "";
-    public int Fps { get; set; } = 15;
+    public int Fps { get; set; } = 10;
     /// <summary>0 = düşük, 1 = orta, 2 = yüksek</summary>
     public int Quality { get; set; } = 1;
     public int ScalePercent { get; set; } = 100;
@@ -36,7 +37,24 @@ internal sealed class AppSettings
     public int MinFreeGB { get; set; } = 2;
     public int MinClipSeconds { get; set; } = 5;
 
+    // --- Öğrenme (adım kaydı) ---
+    public bool LearningEnabled { get; set; } = true;
+    public bool CaptureTyping { get; set; } = true;
+    public bool PromptTaskName { get; set; } = true;
+    public int ShotMaxWidth { get; set; } = 1600;
+    public int ShotQuality { get; set; } = 60;
+    public int ShotMaxPerSession { get; set; } = 1200;
+    public int SessionMaxMinutes { get; set; } = 45;
+    public int StepKeepDays { get; set; } = 30;
+    /// <summary>Teslim klasörü (ör. Google Drive'da eşitlenen klasör). Boşsa yalnızca yerelde tutulur.</summary>
+    public string DeliveryFolder { get; set; } = "";
+    public bool DeliverVideos { get; set; } = false;
+    public List<string> RecentTasks { get; set; } = new();
+
     // --- İç durum ---
+    public int SettingsVersion { get; set; } = 0;
+    public string LastAutoUpdateTag { get; set; } = "";
+    public int AutoUpdateAttempts { get; set; } = 0;
     public string DetectedEncoder { get; set; } = "";
     public bool FirstRunDone { get; set; } = false;
     public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
@@ -52,6 +70,7 @@ internal sealed class AppSettings
                 var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Paths.SettingsFile));
                 if (s != null)
                 {
+                    s.Migrate();
                     s.Validate();
                     return s;
                 }
@@ -63,6 +82,7 @@ internal sealed class AppSettings
         }
 
         var d = new AppSettings();
+        d.Migrate();
         d.Validate();
         return d;
     }
@@ -83,6 +103,19 @@ internal sealed class AppSettings
         }
     }
 
+    /// <summary>1.0 → 1.1: öğrenme modu için daha uygun varsayılanlar (yalnızca bir kez).</summary>
+    void Migrate()
+    {
+        if (SettingsVersion >= 2) return;
+        if (SettingsVersion == 1 || FirstRunDone)
+        {
+            if (IdleSeconds == 60) IdleSeconds = 180;
+            if (Fps == 15) Fps = 10;
+            CountKeyboard = true;
+        }
+        SettingsVersion = 2;
+    }
+
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this))!;
 
     public void Validate()
@@ -97,6 +130,13 @@ internal sealed class AppSettings
         MaxFolderGB = Math.Clamp(MaxFolderGB, 0, 100000);
         MinFreeGB = Math.Clamp(MinFreeGB, 0, 10000);
         MinClipSeconds = Math.Clamp(MinClipSeconds, 0, 3600);
+        ShotMaxWidth = Math.Clamp(ShotMaxWidth, 640, 3840);
+        ShotQuality = Math.Clamp(ShotQuality, 30, 95);
+        ShotMaxPerSession = Math.Clamp(ShotMaxPerSession, 50, 10000);
+        SessionMaxMinutes = Math.Clamp(SessionMaxMinutes, 5, 600);
+        StepKeepDays = Math.Clamp(StepKeepDays, 1, 3650);
+        DeliveryFolder = (DeliveryFolder ?? "").Trim();
+        RecentTasks ??= new();
         if (string.IsNullOrWhiteSpace(OutputFolder)) OutputFolder = Paths.DefaultOutputFolder;
         Monitor ??= "";
         AudioDevice ??= "";

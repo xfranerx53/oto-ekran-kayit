@@ -32,7 +32,7 @@ jobs:
           $release = 'false'
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v'); $release = 'true' }
           elseif ($rel) { $v = $rel.TrimStart('v'); $release = 'true' }
-          else { $v = '1.0.0' }
+          else { $v = ([regex]::Match((Get-Content src/OtoEkranKayit/OtoEkranKayit.csproj -Raw), '<Version>([\d\.]+)</Version>')).Groups[1].Value }
           if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Sürüm X.Y.Z biçiminde olmalı: $v" }
           "version=$v" >> $env:GITHUB_OUTPUT
           "release=$release" >> $env:GITHUB_OUTPUT
@@ -125,14 +125,25 @@ jobs:
           Get-Content selftest2.txt -Tail 2
           if ($t.ExitCode -ne 0) { throw 'Kurulu uygulamada kendini-test başarısız' }
 
-          $app = Start-Process -FilePath "$dir\OtoEkranKayit.exe" -ArgumentList '--tray' -PassThru
+          # Sessiz kurulum uygulamayı kendiliğinden başlatır (otomatik güncelleme akışı)
           Start-Sleep -Seconds 10
-          if ($app.HasExited) { throw "Uygulama başlatıldıktan sonra kapandı (kod $($app.ExitCode))" }
-          Write-Host 'Uygulama 10 sn boyunca sorunsuz çalıştı'
+          $app = Get-Process -Name OtoEkranKayit -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Select-Object -First 1
+          if (-not $app) { throw 'Sessiz kurulumdan sonra uygulama kendiliğinden başlamadı' }
+          Write-Host 'Uygulama kurulumdan sonra kendiliğinden başladı ve 10 sn sorunsuz çalıştı'
           $log = Get-ChildItem "$env:APPDATA\OtoEkranKayit\logs\*.log" -ErrorAction SilentlyContinue | Get-Content
           $log | Select-Object -Last 15
           if ($log -match '\[ERROR\]') { throw 'Uygulama günlüğünde ERROR var' }
-          Stop-Process -Id $app.Id -Force
+
+          # Üzerine kurulum (güncelleme) denemesi: çalışan uygulama kapatılıp yenisi başlatılmalı
+          $oldPid = $app.Id
+          $p2 = Start-Process -FilePath dist\OtoEkranKayit-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$dir","/LOG=$PWD\setup2.log" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { Get-Content setup2.log -Tail 40; throw 'Üzerine kurulum (güncelleme) başarısız' }
+          Start-Sleep -Seconds 8
+          $app2 = Get-Process -Name OtoEkranKayit -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Select-Object -First 1
+          if (-not $app2) { throw 'Güncellemeden sonra uygulama yeniden başlamadı' }
+          if ($app2.Id -eq $oldPid) { throw 'Güncellemede eski işlem kapanmadı' }
+          Write-Host 'Üzerine kurulum tamam: eski işlem kapandı, yenisi başladı'
+          Stop-Process -Id $app2.Id -Force
 
           Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait | Out-Null
           Start-Sleep -Seconds 12

@@ -15,6 +15,7 @@ internal sealed class TrayApp : ApplicationContext
     readonly System.Windows.Forms.Timer _housekeeping = new() { Interval = 10 * 60 * 1000 };
     readonly NotifyIcon _tray = new();
     readonly HotkeyWindow _hk = new();
+    readonly StepRecorder _steps = new();
     readonly SynchronizationContext _sync;
     readonly Icon _iconIdle, _iconRec, _iconOff;
 
@@ -36,6 +37,11 @@ internal sealed class TrayApp : ApplicationContext
     long _lastTrayText;
     IconFactory.Kind? _curKind;
     string _pendingUpdateUrl = "";
+    UpdateInfo? _pendingUpdate;
+    bool _updating;
+    bool _probing;
+    PromptForm? _taskPrompt, _notePrompt;
+    DateTime _promptSnoozeUntil = DateTime.MinValue;
 
     public bool IsRecording => _rec.IsRunning;
     public AppSettings Current => _s;
@@ -67,6 +73,11 @@ internal sealed class TrayApp : ApplicationContext
         _hk.HotkeyPressed += OnHotkey;
         _hk.Register(_s.HotkeysEnabled);
 
+        _steps.Configure(_s);
+        _steps.SessionStarted += () => _sync.Post(_ => MaybePromptTask(), null);
+        _steps.SessionClosed += _ => DeliverInBackground();
+        _steps.Start();
+
         _timer.Tick += (_, _) => SafeTick();
         _timer.Start();
         _housekeeping.Tick += (_, _) => RunHousekeeping();
@@ -86,8 +97,9 @@ internal sealed class TrayApp : ApplicationContext
             .ContinueWith(_ => StorageManager.Cleanup(_s));
 
         _ = DetectEncoderIfNeededAsync();
-        if (_s.CheckUpdates && (DateTime.Now - _s.LastUpdateCheck).TotalHours > 20)
+        if (_s.CheckUpdates && (DateTime.Now - _s.LastUpdateCheck).TotalHours > 6)
             _ = CheckUpdateAsync(false);
+        _ = Task.Delay(20_000).ContinueWith(_ => DeliverInBackground());
 
         UpdateTray(true);
 
@@ -113,6 +125,17 @@ internal sealed class TrayApp : ApplicationContext
         _miManual = new ToolStripMenuItem("Kaydı elle başlat");
         _miManual.Click += (_, _) => ToggleManual();
 
+        var miTask = new ToolStripMenuItem("Öğrenme: görev adı ver…");
+        miTask.Click += (_, _) => ShowTaskPrompt(false);
+        var miNote = new ToolStripMenuItem("Öğrenme: not ekle (Ctrl+Alt+N)…");
+        miNote.Click += (_, _) => ShowNotePrompt();
+        var miEndTask = new ToolStripMenuItem("Öğrenme: görevi bitir");
+        miEndTask.Click += (_, _) => EndTask();
+        var miProbe = new ToolStripMenuItem("Ekran okuma testi (Mikro açıkken)…");
+        miProbe.Click += (_, _) => _ = RunProbeAsync();
+        var miDelivery = new ToolStripMenuItem("Teslim klasörünü aç");
+        miDelivery.Click += (_, _) => OpenDeliveryFolder();
+
         var miFolder = new ToolStripMenuItem("Kayıt klasörünü aç");
         miFolder.Click += (_, _) => OpenOutputFolder();
         var miSettings = new ToolStripMenuItem("Ayarlar…");
@@ -126,7 +149,8 @@ internal sealed class TrayApp : ApplicationContext
         {
             _miStatus, new ToolStripSeparator(),
             _miAuto, _miManual, new ToolStripSeparator(),
-            miFolder, miSettings, miUpdate, new ToolStripSeparator(),
+            miTask, miNote, miEndTask, miProbe, new ToolStripSeparator(),
+            miFolder, miDelivery, miSettings, miUpdate, new ToolStripSeparator(),
             miExit,
         });
         menu.Opening += (_, _) => UpdateMenu();
@@ -407,6 +431,7 @@ internal sealed class TrayApp : ApplicationContext
     void OnHotkey(int id)
     {
         if (id == HotkeyWindow.IdManual) ToggleManual();
+        else if (id == HotkeyWindow.IdNote) ShowNotePrompt();
         else if (id == HotkeyWindow.IdAuto)
         {
             ToggleAuto();
@@ -462,6 +487,10 @@ internal sealed class TrayApp : ApplicationContext
         ns.DetectedEncoder = _s.DetectedEncoder;
         ns.FirstRunDone = true;
         ns.LastUpdateCheck = _s.LastUpdateCheck;
+        ns.SettingsVersion = _s.SettingsVersion;
+        ns.RecentTasks = _s.RecentTasks;
+        ns.LastAutoUpdateTag = _s.LastAutoUpdateTag;
+        ns.AutoUpdateAttempts = _s.AutoUpdateAttempts;
         ns.Validate();
 
         bool hotkeyChanged = ns.HotkeysEnabled != _s.HotkeysEnabled;
@@ -470,6 +499,7 @@ internal sealed class TrayApp : ApplicationContext
         _s.Save();
 
         ApplyMonitorSettings();
+        _steps.Configure(_s);
         if (startupChanged) Startup.Apply(_s.StartWithWindows);
         if (hotkeyChanged) _hk.Register(_s.HotkeysEnabled);
         if (!_s.AutoRecordEnabled && _mode == Mode.Auto && !_stopping) _ = EndRecordingAsync();
@@ -490,6 +520,174 @@ internal sealed class TrayApp : ApplicationContext
     }
 
     // ------------------------------------------------------------------
+    // Öğrenme modu: görev adı, not, ekran okuma testi
+    // ------------------------------------------------------------------
+
+    void MaybePromptTask()
+    {
+        if (_exiting || !_s.LearningEnabled || !_s.PromptTaskName) return;
+        if (_taskPrompt != null && !_taskPrompt.IsDisposed) return;
+        if (DateTime.Now < _promptSnoozeUntil) return;
+        bool fresh = !string.IsNullOrEmpty(_steps.CurrentTask) && (DateTime.Now - _steps.TaskSetAt).TotalMinutes < 90;
+        if (fresh) return;
+        ShowTaskPrompt(true);
+    }
+
+    void ShowTaskPrompt(bool auto)
+    {
+        if (_exiting) return;
+        if (_taskPrompt != null && !_taskPrompt.IsDisposed)
+        {
+            _taskPrompt.Activate();
+            return;
+        }
+        var f = new PromptForm(PromptForm.Kind.Task, _s.RecentTasks, _steps.CurrentTask, auto);
+        f.Done += text =>
+        {
+            if (text == null)
+            {
+                if (auto) _promptSnoozeUntil = DateTime.Now.AddMinutes(30);
+                return;
+            }
+            SetTask(text);
+        };
+        f.FormClosed += (_, _) => _taskPrompt = null;
+        _taskPrompt = f;
+        f.Show();
+    }
+
+    public void SetTask(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return;
+        _steps.SetTask(name);
+        var list = _s.RecentTasks;
+        list.RemoveAll(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, name);
+        if (list.Count > 12) list.RemoveRange(12, list.Count - 12);
+        _s.Save();
+        Log.Info("Görev adı: " + name);
+    }
+
+    void EndTask()
+    {
+        _steps.ClearTask();
+        _promptSnoozeUntil = DateTime.MinValue;
+        Task.Run(() => _steps.CloseSession());
+        Balloon(Paths.AppName, "Görev bitirildi. Bir sonraki işte yeni görev adı sorulacak.", ToolTipIcon.Info, true);
+    }
+
+    void ShowNotePrompt()
+    {
+        if (_exiting) return;
+        if (!_s.LearningEnabled)
+        {
+            Balloon(Paths.AppName, "Öğrenme modu kapalı (Ayarlar → Öğrenme).", ToolTipIcon.Info, true);
+            return;
+        }
+        if (_notePrompt != null && !_notePrompt.IsDisposed)
+        {
+            _notePrompt.Activate();
+            return;
+        }
+        var f = new PromptForm(PromptForm.Kind.Note, _s.RecentTasks, _steps.CurrentTask, false);
+        f.Done += text =>
+        {
+            if (text != null) Task.Run(() => _steps.AddNote(text));
+        };
+        f.FormClosed += (_, _) => _notePrompt = null;
+        _notePrompt = f;
+        f.Show();
+    }
+
+    public void OpenDeliveryFolder()
+    {
+        try
+        {
+            string dir = Packages.DeliveryConfigured(_s) ? Packages.MachineDir(_s) : Paths.StepsRoot(_s);
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Klasör açılamadı: " + ex.Message);
+        }
+    }
+
+    /// <summary>Öndeki programın (ör. Mikro) öğelerinin Windows tarafından okunup okunamadığını sınar.</summary>
+    public async Task RunProbeAsync()
+    {
+        if (_probing) return;
+        _probing = true;
+        try
+        {
+            Balloon(Paths.AppName, "8 saniye içinde okutmak istediğiniz programın penceresine (ör. Mikro) geçin ve bekleyin.",
+                ToolTipIcon.Info, true);
+            await Task.Delay(8000);
+
+            var fg = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(fg, out var pid);
+            if (fg == IntPtr.Zero || pid == (uint)Environment.ProcessId)
+            {
+                MessageBox.Show("Test sırasında başka bir program penceresi öne alınmalıydı. Tekrar deneyin: menüden testi başlatın, sonra Mikro'ya geçin.",
+                    Paths.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string proc = "";
+            try { proc = Process.GetProcessById((int)pid).ProcessName; } catch { }
+
+            string dir = Path.Combine(Paths.StepsRoot(_s), "_testler");
+            Directory.CreateDirectory(dir);
+            string stem = $"ekran-okuma-{Paths.SafeName(proc, 20)}-{DateTime.Now:yyyyMMdd-HHmmss}";
+            string report = Path.Combine(dir, stem + ".md");
+            string shot = Path.Combine(dir, stem + ".jpg");
+
+            var cfg = _s.Clone();
+            await Task.Run(() => StepRecorder.CaptureShot(shot, null, null, cfg.ShotMaxWidth, 70));
+            var work = Task.Run(() => Uia.Probe(fg, proc, report));
+            var done = await Task.WhenAny(work, Task.Delay(25_000));
+            if (done != work)
+            {
+                MessageBox.Show("Program 25 saniye içinde Windows'un öğe sorgusuna yanıt vermedi. Bu da bir sonuçtur: programın içi okunamıyor olabilir.",
+                    Paths.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var r = work.Result;
+
+            string where = "Rapor kaydedildi: " + dir;
+            if (Packages.DeliveryConfigured(cfg))
+            {
+                try
+                {
+                    string td = Path.Combine(Packages.MachineDir(cfg), "_testler");
+                    Directory.CreateDirectory(td);
+                    File.Copy(report, Path.Combine(td, Path.GetFileName(report)), true);
+                    if (File.Exists(shot)) File.Copy(shot, Path.Combine(td, Path.GetFileName(shot)), true);
+                    where = "Rapor teslim klasörüne de kopyalandı.";
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Test raporu teslim klasörüne kopyalanamadı: " + ex.Message);
+                }
+            }
+
+            MessageBox.Show(
+                $"Pencere: {r.Title}\nProgram: {r.Process}\n\nOkunan öğe: {r.Total}  (adı olan: {r.Named}, kimliği olan: {r.WithId})\n\n{r.Verdict}\n\n{where}",
+                Paths.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true }); } catch { }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Ekran okuma testi hatası", ex);
+        }
+        finally
+        {
+            _probing = false;
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Arka plan işleri
     // ------------------------------------------------------------------
 
@@ -497,6 +695,16 @@ internal sealed class TrayApp : ApplicationContext
     {
         var cfg = _s.Clone();
         Task.Run(() => StorageManager.Cleanup(cfg));
+        DeliverInBackground();
+        if (_pendingUpdate != null && _s.AutoInstallUpdates) _ = TryAutoInstallAsync();
+        else if (_s.CheckUpdates && !_updating && (DateTime.Now - _s.LastUpdateCheck).TotalHours > 6)
+            _ = CheckUpdateAsync(false);
+    }
+
+    void DeliverInBackground()
+    {
+        var cfg = _s.Clone();
+        Task.Run(() => Packages.Run(cfg));
     }
 
     async Task DetectEncoderIfNeededAsync()
@@ -529,24 +737,40 @@ internal sealed class TrayApp : ApplicationContext
         try
         {
             var r = await Updater.CheckAsync();
-            _s.LastUpdateCheck = DateTime.Now;
-            _s.Save();
+            if (r.Error == null)
+            {
+                _s.LastUpdateCheck = DateTime.Now;
+                _s.Save();
+            }
 
             if (r.HasNew)
             {
-                _pendingUpdateUrl = r.Url;
-                Balloon(Paths.AppName, $"Yeni sürüm var: {r.Tag}. İndirmek için tıklayın.", ToolTipIcon.Info, true);
+                _pendingUpdate = r;
+                _pendingUpdateUrl = r.PageUrl;
                 if (manual)
                 {
-                    var ans = MessageBox.Show($"Yeni sürüm var: {r.Tag}\n\nİndirme sayfasını açmak ister misiniz?",
+                    var ans = MessageBox.Show(
+                        $"Yeni sürüm var: {r.Tag}\n\nŞimdi indirilip kurulsun mu? (Uygulama kısa süre kapanıp kendiliğinden yeniden açılır.)",
                         Paths.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                    if (ans == DialogResult.Yes) Updater.OpenUrl(r.Url);
+                    if (ans == DialogResult.Yes)
+                    {
+                        if (string.IsNullOrEmpty(r.AssetUrl)) Updater.OpenUrl(r.PageUrl);
+                        else await InstallUpdateAsync(r, true);
+                    }
+                }
+                else if (_s.AutoInstallUpdates && !string.IsNullOrEmpty(r.AssetUrl))
+                {
+                    await TryAutoInstallAsync();
+                }
+                else
+                {
+                    Balloon(Paths.AppName, $"Yeni sürüm var: {r.Tag}. İndirmek için tıklayın.", ToolTipIcon.Info, true);
                 }
             }
             else if (manual)
             {
                 if (r.Error != null)
-                    MessageBox.Show("Güncelleme denetlenemedi.\n\n" + r.Error + "\n\nDepo özel (private) ise bu normaldir; sürümleri GitHub'dan elle kontrol edin.",
+                    MessageBox.Show("Güncelleme denetlenemedi.\n\n" + r.Error,
                         Paths.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 else
                     MessageBox.Show($"Güncelsiniz (sürüm {Paths.Version}).", Paths.AppName,
@@ -556,6 +780,56 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception ex)
         {
             Log.Warn("Güncelleme denetimi hatası: " + ex.Message);
+        }
+    }
+
+    /// <summary>Bilgisayar boştayken (kayıt yok, kullanıcı etkin değil) yeni sürümü sessizce kurar.</summary>
+    async Task TryAutoInstallAsync()
+    {
+        var r = _pendingUpdate;
+        if (r == null || _updating || _exiting || string.IsNullOrEmpty(r.AssetUrl)) return;
+        if (_mode != Mode.None || _stopping || _locked || _steps.HasSession) return;
+        if ((DateTime.UtcNow - _lastActivity).TotalSeconds < 120) return;
+
+        if (_s.LastAutoUpdateTag == r.Tag && _s.AutoUpdateAttempts >= 2)
+        {
+            Log.Warn($"Otomatik güncelleme {r.Tag} için 2 kez denendi, sonuç alınamadı; elle kurulum gerekir.");
+            return;
+        }
+        if (_s.LastAutoUpdateTag != r.Tag)
+        {
+            _s.LastAutoUpdateTag = r.Tag;
+            _s.AutoUpdateAttempts = 0;
+        }
+        _s.AutoUpdateAttempts++;
+        _s.Save();
+        await InstallUpdateAsync(r, false);
+    }
+
+    async Task InstallUpdateAsync(UpdateInfo r, bool manual)
+    {
+        if (_updating) return;
+        _updating = true;
+        try
+        {
+            Log.Info($"Güncelleme indiriliyor: {r.Tag}");
+            if (manual) Balloon(Paths.AppName, "Güncelleme indiriliyor…", ToolTipIcon.Info, true);
+            var path = await Updater.DownloadAsync(r);
+            if (path == null)
+            {
+                _updating = false;
+                if (manual)
+                    MessageBox.Show("Güncelleme indirilemedi. İnternet bağlantısını kontrol edip tekrar deneyin.",
+                        Paths.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            Log.Info("Güncelleme başlatılıyor: " + path);
+            ExitApp(path);
+        }
+        catch (Exception ex)
+        {
+            _updating = false;
+            Log.Warn("Güncelleme kurulamadı: " + ex.Message);
         }
     }
 
@@ -571,6 +845,7 @@ internal sealed class TrayApp : ApplicationContext
             case SessionSwitchReason.ConsoleDisconnect:
             case SessionSwitchReason.RemoteDisconnect:
                 _locked = true;
+                _steps.Paused = true;
                 Log.Info("Oturum kilitlendi/ayrıldı");
                 if (_rec.IsRunning && !_stopping) _ = EndRecordingAsync();
                 break;
@@ -579,6 +854,7 @@ internal sealed class TrayApp : ApplicationContext
             case SessionSwitchReason.RemoteConnect:
             case SessionSwitchReason.SessionLogon:
                 _locked = false;
+                _steps.Paused = false;
                 _lastActivity = DateTime.UtcNow;
                 Log.Info("Oturum açıldı");
                 break;
@@ -594,8 +870,10 @@ internal sealed class TrayApp : ApplicationContext
 
     void OnPowerMode(object? sender, PowerModeChangedEventArgs e)
     {
+        if (e.Mode == PowerModes.Resume) _steps.Paused = false;
         if (e.Mode == PowerModes.Suspend)
         {
+            _steps.Paused = true;
             Log.Info("Uyku moduna geçiliyor — kayıt durduruluyor");
             StopNowBlocking();
         }
@@ -634,7 +912,7 @@ internal sealed class TrayApp : ApplicationContext
     // Çıkış
     // ------------------------------------------------------------------
 
-    public async void ExitApp()
+    public async void ExitApp(string? launchAfter = null)
     {
         if (_exiting) return;
         _exiting = true;
@@ -644,6 +922,9 @@ internal sealed class TrayApp : ApplicationContext
             _housekeeping.Stop();
             _tray.Visible = false;
             _form?.Close();
+
+            try { _taskPrompt?.Close(); _notePrompt?.Close(); } catch { }
+            await Task.Run(() => _steps.Stop());
 
             if (_rec.IsRunning)
             {
@@ -659,6 +940,7 @@ internal sealed class TrayApp : ApplicationContext
         finally
         {
             Cleanup();
+            if (launchAfter != null) Updater.LaunchSilentSetup(launchAfter);
             ExitThread();
         }
     }
@@ -671,6 +953,7 @@ internal sealed class TrayApp : ApplicationContext
             SystemEvents.SessionEnding -= OnSessionEnding;
             SystemEvents.PowerModeChanged -= OnPowerMode;
             _hk.Dispose();
+            _steps.Dispose();
             _tray.Dispose();
             _iconIdle.Dispose();
             _iconRec.Dispose();

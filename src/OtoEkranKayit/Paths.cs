@@ -21,6 +21,21 @@ internal static class Paths
     public static string DefaultOutputFolder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OtoEkranKayit");
 
+    /// <summary>Adım kayıtlarının (öğrenme paketleri) yerel klasörü.</summary>
+    public static string StepsRoot(AppSettings s) => Path.Combine(s.OutputFolder, "Gorevler");
+
+    public static string SafeName(string? name, int max = 40)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "";
+        var bad = Path.GetInvalidFileNameChars();
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in name.Trim())
+            sb.Append(Array.IndexOf(bad, ch) >= 0 || char.IsControl(ch) ? '_' : ch);
+        var r = sb.ToString().Trim(' ', '.', '_');
+        if (r.Length > max) r = r[..max].TrimEnd(' ', '.', '_');
+        return r;
+    }
+
     public static string Version
     {
         get

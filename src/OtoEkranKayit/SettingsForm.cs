@@ -15,7 +15,7 @@ internal sealed class SettingsForm : Form
 
     // Genel
     CheckBox _chkAuto = null!, _chkClicks = null!, _chkKeyboard = null!, _chkStartup = null!,
-             _chkHotkeys = null!, _chkNotify = null!, _chkUpdate = null!;
+             _chkHotkeys = null!, _chkNotify = null!, _chkUpdate = null!, _chkAutoInstall = null!;
     NumericUpDown _numIdle = null!, _numThreshold = null!;
 
     // Kayıt
@@ -23,6 +23,12 @@ internal sealed class SettingsForm : Form
              _cmbEncoder = null!, _cmbAudio = null!;
     CheckBox _chkCursor = null!;
     NumericUpDown _numSegment = null!;
+
+    // Öğrenme
+    CheckBox _chkLearn = null!, _chkTyping = null!, _chkPrompt = null!, _chkVideos = null!;
+    TextBox _txtDelivery = null!;
+    NumericUpDown _numKeep = null!;
+    Label _lblLearnStats = null!;
 
     // Depolama
     TextBox _txtFolder = null!;
@@ -54,6 +60,7 @@ internal sealed class SettingsForm : Form
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(BuildGeneral());
         tabs.TabPages.Add(BuildRecording());
+        tabs.TabPages.Add(BuildLearning());
         tabs.TabPages.Add(BuildStorage());
         tabs.TabPages.Add(BuildAbout());
         root.Controls.Add(tabs, 0, 0);
@@ -184,8 +191,8 @@ internal sealed class SettingsForm : Form
             "Bilgisayar açıldığında uygulama tepsiye sessizce yerleşir.");
         AddWide(t, _chkStartup);
 
-        _chkHotkeys = Check("Kısayol tuşlarını etkinleştir (Ctrl+Alt+R, Ctrl+Alt+P)",
-            "Ctrl+Alt+R: kaydı elle başlat/durdur.\nCtrl+Alt+P: otomatik kaydı aç/kapat.");
+        _chkHotkeys = Check("Kısayol tuşlarını etkinleştir (Ctrl+Alt+R, P, N)",
+            "Ctrl+Alt+R: kaydı elle başlat/durdur.\nCtrl+Alt+P: otomatik kaydı aç/kapat.\nCtrl+Alt+N: öğrenme notu ekle.");
         AddWide(t, _chkHotkeys);
 
         _chkNotify = Check("Kayıt başladı/bitti bildirimlerini göster",
@@ -195,6 +202,10 @@ internal sealed class SettingsForm : Form
         _chkUpdate = Check("Güncellemeleri otomatik denetle",
             "Günde en fazla bir kez GitHub'da yeni sürüm olup olmadığına bakar.");
         AddWide(t, _chkUpdate);
+
+        _chkAutoInstall = Check("Yeni sürümü boş zamanda kendiliğinden kur",
+            "Yeni sürüm çıkınca, bilgisayar boştayken (kayıt yokken) otomatik indirilip kurulur; uygulama kısa süre kapanıp yeniden açılır.");
+        AddWide(t, _chkAutoInstall);
 
         Finish(t);
         page.Controls.Add(t);
@@ -249,6 +260,71 @@ internal sealed class SettingsForm : Form
 
         _numSegment = Num(0, 600, "Uzun kayıtlar bu kadar dakikada bir yeni dosyaya bölünür. 0 = bölme.");
         AddRow(t, "Dosyayı şu kadar dakikada bir böl (0 = bölme):", _numSegment);
+
+        Finish(t);
+        page.Controls.Add(t);
+        return page;
+    }
+
+    TabPage BuildLearning()
+    {
+        var page = new TabPage("Öğrenme");
+        var t = NewTable();
+
+        _chkLearn = Check("Adım kaydını aç (tıklama, yazı, pencere + ekran görüntüsü)",
+            "Çalışırken yapılan her adım zaman sırasıyla yazıya ve ekran görüntülerine dökülür. Video yerine Claude'un okuyabileceği paket budur.");
+        AddWide(t, _chkLearn);
+
+        _chkTyping = Check("Klavyede yazılanları da kaydet (şifre alanları hariç)",
+            "Kapalıysa yazılan harfler yerine yalnızca \"•\" işareti kaydedilir; Enter/Tab gibi tuşlar yine yazılır.");
+        AddWide(t, _chkTyping);
+
+        _chkPrompt = Check("Yeni işe başlarken görev adını sor",
+            "Köşede küçük bir kutu çıkar; odağı çalmaz. Görev adı paketin adı olur (örn. \"Fatura girişi\").");
+        AddWide(t, _chkPrompt);
+
+        _txtDelivery = new TextBox { Width = 215 };
+        _tip.SetToolTip(_txtDelivery, "Adım paketleri bu klasöre kopyalanır. Google Drive masaüstü uygulamasının eşitlediği bir klasör seçerseniz Claude oradan okur. Boş = yalnızca bu bilgisayarda kalır.");
+        var btnBrowse = new Button { Text = "Gözat…", AutoSize = true };
+        btnBrowse.Click += (_, _) =>
+        {
+            using var dlg = new FolderBrowserDialog { Description = "Adım paketlerinin teslim edileceği klasör (örn. Google Drive içinde)", UseDescriptionForTitle = true };
+            if (Directory.Exists(_txtDelivery.Text)) dlg.InitialDirectory = _txtDelivery.Text;
+            if (dlg.ShowDialog(this) == DialogResult.OK) _txtDelivery.Text = dlg.SelectedPath;
+        };
+        var btnOpen = new Button { Text = "Aç", AutoSize = true };
+        btnOpen.Click += (_, _) => _app.OpenDeliveryFolder();
+        var panel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+        panel.Controls.AddRange(new Control[] { _txtDelivery, btnBrowse, btnOpen });
+        AddRow(t, "Teslim klasörü:", panel);
+
+        _chkVideos = Check("Videoları da teslim klasörüne kopyala (büyük dosyalar)",
+            "Açıksa ham ekran videoları da kopyalanır. Genellikle gerekmez; adım paketi yeterlidir.");
+        AddWide(t, _chkVideos);
+
+        _numKeep = Num(1, 3650, "Teslim edilmiş adım paketleri bu bilgisayarda en fazla bu kadar gün saklanır.");
+        AddRow(t, "Yerelde saklama (gün):", _numKeep);
+
+        var btnProbe = new Button { Text = "Ekran okuma testi (Mikro açıkken)…", AutoSize = true };
+        _tip.SetToolTip(btnProbe, "Öndeki programın düğme/kutu adlarının Windows tarafından okunup okunamadığını sınar ve rapor yazar.");
+        btnProbe.Click += async (_, _) =>
+        {
+            btnProbe.Enabled = false;
+            try { await _app.RunProbeAsync(); } finally { if (!IsDisposed) btnProbe.Enabled = true; }
+        };
+        AddWide(t, btnProbe);
+
+        _lblLearnStats = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
+        AddWide(t, _lblLearnStats);
+
+        AddWide(t, new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(600, 0),
+            ForeColor = SystemColors.GrayText,
+            Text = "Nasıl öğretilir: işinizi her zamanki gibi yapın. Yeni bir işe başlarken görev adını yazın; bir adımın nedeni veya kuralı varsa Ctrl+Alt+N ile not düşün " +
+                   "(örn. \"5.000 TL üstü müdüre sorulur\"). Şifre alanlarına yazılanlar kaydedilmez.",
+        });
 
         Finish(t);
         page.Controls.Add(t);
@@ -357,7 +433,7 @@ internal sealed class SettingsForm : Form
             AutoSize = true,
             MaximumSize = new Size(600, 0),
             ForeColor = SystemColors.GrayText,
-            Text = "Kısayollar:  Ctrl+Alt+R = kaydı elle başlat/durdur   •   Ctrl+Alt+P = otomatik kaydı aç/kapat\n" +
+            Text = "Kısayollar:  Ctrl+Alt+R = kaydı elle başlat/durdur   •   Ctrl+Alt+P = otomatik kaydı aç/kapat   •   Ctrl+Alt+N = öğrenme notu ekle\n" +
                    "Uygulama sistem tepsisinde (saat yanındaki ^ simgesi) çalışır. Bu pencereyi kapatmak uygulamayı kapatmaz; tamamen kapatmak için tepsi ikonu → Çıkış.\n" +
                    "Kayıt için FFmpeg (GPL) kullanılır: ffmpeg.org",
         });
@@ -397,6 +473,16 @@ internal sealed class SettingsForm : Form
         _chkHotkeys.Checked = _s.HotkeysEnabled;
         _chkNotify.Checked = _s.ShowNotifications;
         _chkUpdate.Checked = _s.CheckUpdates;
+        _chkAutoInstall.Checked = _s.AutoInstallUpdates;
+
+        _chkLearn.Checked = _s.LearningEnabled;
+        _chkTyping.Checked = _s.CaptureTyping;
+        _chkPrompt.Checked = _s.PromptTaskName;
+        _txtDelivery.Text = _s.DeliveryFolder;
+        _chkVideos.Checked = _s.DeliverVideos;
+        _numKeep.Value = Math.Clamp(_s.StepKeepDays, (int)_numKeep.Minimum, (int)_numKeep.Maximum);
+        var (ls, lb) = Packages.LocalStats(_s);
+        _lblLearnStats.Text = $"Bu bilgisayarda şu an {ls} adım paketi var, toplam {lb / 1024.0 / 1024.0:0} MB.";
 
         Select(_cmbMonitor, _s.Monitor);
         Select(_cmbFps, _s.Fps.ToString());
@@ -441,6 +527,14 @@ internal sealed class SettingsForm : Form
         n.HotkeysEnabled = _chkHotkeys.Checked;
         n.ShowNotifications = _chkNotify.Checked;
         n.CheckUpdates = _chkUpdate.Checked;
+        n.AutoInstallUpdates = _chkAutoInstall.Checked;
+
+        n.LearningEnabled = _chkLearn.Checked;
+        n.CaptureTyping = _chkTyping.Checked;
+        n.PromptTaskName = _chkPrompt.Checked;
+        n.DeliveryFolder = _txtDelivery.Text.Trim();
+        n.DeliverVideos = _chkVideos.Checked;
+        n.StepKeepDays = (int)_numKeep.Value;
 
         n.Monitor = Val(_cmbMonitor);
         n.Fps = int.TryParse(Val(_cmbFps), out var fps) ? fps : 15;
@@ -476,6 +570,23 @@ internal sealed class SettingsForm : Form
             MessageBox.Show(this, "Kayıt klasörü kullanılamıyor:\n" + ex.Message, Paths.AppName,
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ns.DeliveryFolder))
+        {
+            try
+            {
+                Directory.CreateDirectory(ns.DeliveryFolder);
+                var probe = Path.Combine(ns.DeliveryFolder, ".yazma_testi");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Teslim klasörü kullanılamıyor:\n" + ex.Message, Paths.AppName,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
         }
 
         _app.ApplySettings(ns);

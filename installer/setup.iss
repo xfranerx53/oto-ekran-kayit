@@ -44,6 +44,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "{#MyAppName} uygulamasını şimdi başlat"; Flags: nowait postinstall skipifsilent
+; Sessiz kurulumda (otomatik güncelleme dahil) uygulama kendiliğinden yeniden açılır
+Filename: "{app}\{#MyAppExe}"; Parameters: "--tray"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\OtoEkranKayit"
@@ -52,9 +54,17 @@ Type: filesandordirs; Name: "{userappdata}\OtoEkranKayit"
 procedure StopRunningApp();
 var
   R: Integer;
+  AppDir, Ps: String;
 begin
-  { Çalışan örneği (ve ona bağlı ffmpeg işlemlerini) kapat; yarım kalan kayıt bir sonraki açılışta onarılır }
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#MyAppExe}', '', SW_HIDE, ewWaitUntilTerminated, R);
+  { Çalışan örneği kapat (/T yok: güncellemeyi başlatan uygulamanın çocuğu olan kurulum da ölmesin).
+    Yarım kalan kayıt bir sonraki açılışta onarılır. }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExe}', '', SW_HIDE, ewWaitUntilTerminated, R);
+
+  { Yalnızca bu uygulamanın klasöründeki ffmpeg işlemini kapat (dosya kilidi kurulumu engellemesin) }
+  AppDir := ExpandConstant('{app}');
+  StringChangeEx(AppDir, '''', '''''', True);
+  Ps := '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-Process ffmpeg -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' + AppDir + '\ffmpeg\*'' } | Stop-Process -Force"';
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Ps, '', SW_HIDE, ewWaitUntilTerminated, R);
   Sleep(700);
 end;
 

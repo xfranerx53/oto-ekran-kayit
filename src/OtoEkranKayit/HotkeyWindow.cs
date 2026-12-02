@@ -5,6 +5,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
 {
     public const int IdManual = 1;
     public const int IdAuto = 2;
+    public const int IdNote = 3;
 
     public event Action<int>? HotkeyPressed;
     bool _registered;
@@ -22,8 +23,9 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
         uint mods = Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT;
         bool a = Native.RegisterHotKey(Handle, IdManual, mods, (uint)Keys.R);
         bool b = Native.RegisterHotKey(Handle, IdAuto, mods, (uint)Keys.P);
-        _registered = a || b;
-        if (!a || !b)
+        bool c = Native.RegisterHotKey(Handle, IdNote, mods, (uint)Keys.N);
+        _registered = a || b || c;
+        if (!a || !b || !c)
             Log.Warn("Bazı kısayol tuşları kaydedilemedi (başka bir uygulama kullanıyor olabilir).");
     }
 
@@ -32,6 +34,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
         if (!_registered) return;
         Native.UnregisterHotKey(Handle, IdManual);
         Native.UnregisterHotKey(Handle, IdAuto);
+        Native.UnregisterHotKey(Handle, IdNote);
         _registered = false;
     }
 
