@@ -110,10 +110,13 @@ jobs:
           Get-ChildItem dist | Format-Table Name, Length
 
       - name: Kurulumu sessiz dene (kur, çalıştır, kaldır)
+        timeout-minutes: 12
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'oek-install'
-          $p = Start-Process -FilePath dist\OtoEkranKayit-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$dir","/LOG=$PWD\setup.log" -Wait -PassThru
+          # Not: -Wait kullanılmaz; kurulum uygulamayı başlattığı için alt işlemi de beklemeye kalkıp takılabilir
+          $p = Start-Process -FilePath dist\OtoEkranKayit-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$dir","/LOG=$PWD\setup.log" -PassThru
+          if (-not $p.WaitForExit(180000)) { Get-Content setup.log -Tail 40; throw 'Kurulum 3 dakikada bitmedi' }
           Write-Host "Kurulum çıkış kodu: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Get-Content setup.log -Tail 40; throw 'Kurulum başarısız' }
           foreach ($f in 'OtoEkranKayit.exe','ffmpeg\ffmpeg.exe','unins000.exe','README.md') {
@@ -136,7 +139,8 @@ jobs:
 
           # Üzerine kurulum (güncelleme) denemesi: çalışan uygulama kapatılıp yenisi başlatılmalı
           $oldPid = $app.Id
-          $p2 = Start-Process -FilePath dist\OtoEkranKayit-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$dir","/LOG=$PWD\setup2.log" -Wait -PassThru
+          $p2 = Start-Process -FilePath dist\OtoEkranKayit-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$dir","/LOG=$PWD\setup2.log" -PassThru
+          if (-not $p2.WaitForExit(180000)) { Get-Content setup2.log -Tail 40; throw 'Güncelleme kurulumu 3 dakikada bitmedi' }
           if ($p2.ExitCode -ne 0) { Get-Content setup2.log -Tail 40; throw 'Üzerine kurulum (güncelleme) başarısız' }
           Start-Sleep -Seconds 8
           $app2 = Get-Process -Name OtoEkranKayit -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Select-Object -First 1
@@ -145,7 +149,8 @@ jobs:
           Write-Host 'Üzerine kurulum tamam: eski işlem kapandı, yenisi başladı'
           Stop-Process -Id $app2.Id -Force
 
-          Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait | Out-Null
+          $u = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+          $null = $u.WaitForExit(120000)
           Start-Sleep -Seconds 12
           if (Test-Path "$dir\OtoEkranKayit.exe") { Write-Warning 'Kaldırma sonrası dosyalar duruyor olabilir' } else { Write-Host 'Kaldırma tamam' }
 
