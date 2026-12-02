@@ -55,6 +55,22 @@ jobs:
           if (Test-Path selftest.txt) { Get-Content selftest.txt } else { Write-Host 'Rapor dosyası oluşmadı' }
           if ($p.ExitCode -ne 0) { throw "Kendini-test başarısız (çıkış kodu $($p.ExitCode))" }
 
+      - name: Arayüz ekran görüntülerini al
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath "$PWD\publish\OtoEkranKayit.exe" -ArgumentList '--uishot', "$PWD\uishots" -Wait -PassThru
+          Write-Host "Çıkış kodu: $($p.ExitCode)"
+          Get-ChildItem uishots -ErrorAction SilentlyContinue | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-ekran-goruntuleri
+          path: uishots
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Inno Setup kur
         shell: pwsh
         run: |
@@ -67,6 +83,35 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer/setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC başarısız: $LASTEXITCODE" }
           Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Kurulumu sessiz dene (kur, çalıştır, kaldır)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'oek-install'
+          $p = Start-Process -FilePath dist\OtoEkranKayit-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$dir","/LOG=$PWD\setup.log" -Wait -PassThru
+          Write-Host "Kurulum çıkış kodu: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Get-Content setup.log -Tail 40; throw 'Kurulum başarısız' }
+          foreach ($f in 'OtoEkranKayit.exe','ffmpeg\ffmpeg.exe','unins000.exe','README.md') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "Kurulumda eksik dosya: $f" }
+          }
+          Write-Host 'Kurulum dosyaları tamam'
+
+          $t = Start-Process -FilePath "$dir\OtoEkranKayit.exe" -ArgumentList '--selftest', "$PWD\selftest2.txt" -Wait -PassThru
+          Get-Content selftest2.txt -Tail 2
+          if ($t.ExitCode -ne 0) { throw 'Kurulu uygulamada kendini-test başarısız' }
+
+          $app = Start-Process -FilePath "$dir\OtoEkranKayit.exe" -ArgumentList '--tray' -PassThru
+          Start-Sleep -Seconds 10
+          if ($app.HasExited) { throw "Uygulama başlatıldıktan sonra kapandı (kod $($app.ExitCode))" }
+          Write-Host 'Uygulama 10 sn boyunca sorunsuz çalıştı'
+          $log = Get-ChildItem "$env:APPDATA\OtoEkranKayit\logs\*.log" -ErrorAction SilentlyContinue | Get-Content
+          $log | Select-Object -Last 15
+          if ($log -match '\[ERROR\]') { throw 'Uygulama günlüğünde ERROR var' }
+          Stop-Process -Id $app.Id -Force
+
+          Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait | Out-Null
+          Start-Sleep -Seconds 12
+          if (Test-Path "$dir\OtoEkranKayit.exe") { Write-Warning 'Kaldırma sonrası dosyalar duruyor olabilir' } else { Write-Host 'Kaldırma tamam' }
 
       - uses: actions/upload-artifact@v4
         with:

@@ -15,6 +15,18 @@ internal static class Program
             return SelfTest.Run(report);
         }
 
+        int ui = Array.IndexOf(args, "--uishot");
+        if (ui >= 0 && ui + 1 < args.Length)
+        {
+            ApplicationConfiguration.Initialize();
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            using var evt = new EventWaitHandle(false, EventResetMode.AutoReset);
+            var shotApp = new TrayApp(true, evt);
+            shotApp.RunUiShots(args[ui + 1]);
+            Application.Run(shotApp);
+            return 0;
+        }
+
         bool silent = args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
 
         using var mutex = new Mutex(true, "OtoEkranKayit_SingleInstance_Mutex", out bool created);

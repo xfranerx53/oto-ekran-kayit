@@ -614,6 +614,22 @@ internal sealed class TrayApp : ApplicationContext
         catch { }
     }
 
+    /// <summary>CI için: ayar penceresini açıp sekme görüntülerini kaydeder, sonra çıkar.</summary>
+    public async void RunUiShots(string dir)
+    {
+        try
+        {
+            ShowSettings();
+            await Task.Delay(1200);
+            if (_form != null) await _form.CaptureTabsAsync(dir);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Ekran görüntüsü alınamadı", ex);
+        }
+        ExitApp();
+    }
+
     // ------------------------------------------------------------------
     // Çıkış
     // ------------------------------------------------------------------

@@ -469,6 +469,25 @@ internal sealed class SettingsForm : Form
         Close();
     }
 
+    /// <summary>CI için: her sekmenin ekran görüntüsünü klasöre kaydeder (--uishot).</summary>
+    public async Task CaptureTabsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var tabs = Controls.OfType<TableLayoutPanel>().First().Controls.OfType<TabControl>().First();
+        await Task.Delay(2500); // arka plan yüklemeleri (FFmpeg sürümü, mikrofon listesi) bitsin
+        for (int i = 0; i < tabs.TabPages.Count; i++)
+        {
+            tabs.SelectedIndex = i;
+            Activate();
+            await Task.Delay(800);
+            var b = Bounds;
+            using var bmp = new Bitmap(b.Width, b.Height);
+            using (var g = Graphics.FromImage(bmp))
+                g.CopyFromScreen(b.Location, Point.Empty, b.Size);
+            bmp.Save(Path.Combine(dir, $"sekme{i + 1}.png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+    }
+
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
