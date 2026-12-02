@@ -3,9 +3,24 @@
 Fare hareket ettiği anda **otomatik ekran kaydı başlatan**, fare belli bir süre durunca **kaydı kendiliğinden bitiren**
 Windows 10 / Windows 11 uygulaması. Sistem tepsisinde (saatin yanında) sessizce çalışır.
 
+## Öğrenme modu (v1.1) — Claude'a iş öğretmek için
+
+Video, Claude için "izlenebilir" değildir; bu yüzden uygulama videoyla birlikte çalışmayı **yazıya ve ekran görüntülerine** de döker:
+
+- Her **tıklama** (nereye, hangi pencerede, mümkünse hangi düğme/kutu adına), her **yazılan metin**, her **pencere değişimi**
+  zaman damgasıyla `adimlar.md` dosyasına yazılır; önemli anların **ekran görüntüsü** (`shots\`) alınır. Tıklanan yer kırmızı halkayla işaretlenir.
+- **Görev adı:** yeni bir işe başlarken köşede küçük bir kutu çıkar (odağı çalmaz): "Hangi işi yapıyorsunuz?" (örn. *Fatura girişi*).
+- **Not:** `Ctrl+Alt+N` ile bir adımın nedeni/kuralı yazılır (örn. *"5.000 TL üstü müdüre sorulur"*). En değerli veri budur.
+- **Şifre alanlarına yazılanlar kaydedilmez.**
+- Paketler **teslim klasörüne** (örn. Google Drive'da eşitlenen bir klasör) kopyalanır; bir **envanter** dosyası hangi gün hangi görevin kaç olayla kaydedildiğini gösterir.
+- **Ekran okuma testi:** Mikro gibi bir programın düğme adlarının Windows tarafından okunup okunamadığını sınar (tepsi menüsü).
+- Yeni sürüm çıkınca bilgisayar boştayken **kendiliğinden güncellenir**.
+
+Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASEBECI.md).
+
 ## Özellikler
 
-- Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 60 sn) hareketsiz kalınca otomatik biter
+- Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 180 sn) hareketsiz kalınca otomatik biter
 - Otomatik kaydı istediğiniz an açıp kapatabilirsiniz (tepsi menüsü veya `Ctrl+Alt+P`); elle kayıt da alınabilir (`Ctrl+Alt+R`)
 - Ayarlar penceresi: bekleme süresi, hareket hassasiyeti, tıklama/klavye etkinliği, monitör seçimi, FPS, kalite, çözünürlük,
   imleç, video kodlayıcı, mikrofon, dosya bölme, kayıt klasörü, eski kayıtları otomatik silme, disk sınırı
@@ -43,7 +58,7 @@ Windows 10 / Windows 11 uygulaması. Sistem tepsisinde (saatin yanında) sessizc
 
 - **Tepsi ikonuna çift tıklama**: Ayarlar
 - **Sağ tık menüsü**: Otomatik kayıt aç/kapat, kaydı elle başlat/durdur, kayıt klasörünü aç, ayarlar, güncelleme denetimi, çıkış
-- **Kısayollar**: `Ctrl+Alt+R` kaydı elle başlat/durdur · `Ctrl+Alt+P` otomatik kaydı aç/kapat
+- **Kısayollar**: `Ctrl+Alt+R` kaydı elle başlat/durdur · `Ctrl+Alt+P` otomatik kaydı aç/kapat · `Ctrl+Alt+N` öğrenme notu ekle
 - Kayıtlar varsayılan olarak `Videolar\OtoEkranKayit` klasörüne `Kayit_2026-12-02_16-30-12.mp4` biçiminde kaydedilir
 
 ### Nasıl çalışır?
@@ -60,15 +75,19 @@ Windows 10 / Windows 11 uygulaması. Sistem tepsisinde (saatin yanında) sessizc
 | Sekme | Ayar | Açıklama |
 |---|---|---|
 | Genel | Otomatik kayıt | Fare hareketiyle kaydı aç/kapat |
-| Genel | Hareketsiz kalınca bitir (sn) | Varsayılan 60 |
+| Genel | Hareketsiz kalınca bitir (sn) | Varsayılan 180 |
 | Genel | Hareket hassasiyeti (piksel) | Varsayılan 5; küçük değer daha hassas |
-| Genel | Tıklama / klavye etkinlik sayılsın | Varsayılan: tıklama evet, klavye hayır |
-| Genel | Windows ile başlat, kısayollar, bildirimler, güncelleme denetimi | |
+| Genel | Tıklama / klavye etkinlik sayılsın | Varsayılan: ikisi de evet |
+| Genel | Windows ile başlat, kısayollar, bildirimler, güncelleme denetimi, otomatik kurulum | |
 | Kayıt | Ekran | Ana monitör, tüm monitörler veya belirli monitör |
-| Kayıt | FPS / kalite / çözünürlük ölçeği | Varsayılan 15 FPS, orta kalite, %100 |
+| Kayıt | FPS / kalite / çözünürlük ölçeği | Varsayılan 10 FPS, orta kalite, %100 |
 | Kayıt | Video kodlayıcı | Otomatik (önerilen), yazılım, NVIDIA, Intel, AMD |
 | Kayıt | Mikrofon | Varsayılan kapalı |
 | Kayıt | Dosya bölme | Varsayılan 30 dk'da bir yeni dosya (0 = bölme) |
+| Öğrenme | Adım kaydı, yazılanları kaydet, görev adı sor | Varsayılan hepsi açık |
+| Öğrenme | Teslim klasörü | Adım paketlerinin kopyalanacağı klasör (boşsa yalnızca bu bilgisayarda kalır) |
+| Öğrenme | Videoları da teslim et, yerelde saklama süresi | Varsayılan kapalı, 30 gün |
+| Öğrenme | Ekran okuma testi | Öndeki programın öğe adlarını okuyup rapor yazar |
 | Depolama | Kayıt klasörü | Varsayılan `Videolar\OtoEkranKayit` |
 | Depolama | Eski kayıtları sil / klasör üst sınırı | Varsayılan kapalı (siz açana kadar hiçbir şey silinmez) |
 | Depolama | Boş alan sınırı | Varsayılan 2 GB'tan azsa kayıt almaz |
@@ -85,8 +104,8 @@ Ayarlar `%APPDATA%\OtoEkranKayit\settings.json` dosyasında, günlükler `%APPDA
 
 ## Gizlilik ve yasal not
 
-Uygulama ekranı **yalnızca bu bilgisayardaki klasöre** kaydeder, internete hiçbir şey göndermez (tek ağ isteği: isteğe bağlı
-güncelleme denetimi). Kayıt sırasında tepsi ikonu kırmızı olur; uygulama gizli çalışacak şekilde tasarlanmamıştır.
+Uygulama ekranı ve adım kayıtlarını **yalnızca bu bilgisayardaki klasöre** (ve sizin seçtiğiniz teslim klasörüne) kaydeder;
+internete kendisi hiçbir şey göndermez (tek ağ isteği: güncelleme denetimi/indirme). Kayıt sırasında tepsi ikonu kırmızı olur; uygulama gizli çalışacak şekilde tasarlanmamıştır.
 Çalışanların kullandığı bilgisayarlarda kullanacaksanız ilgili kişilere önceden bilgi verilmesi (KVKK aydınlatma yükümlülüğü) gerekir.
 
 ## Kaldırma
@@ -98,5 +117,6 @@ Başlat menüsü → Ayarlar → Uygulamalar → **OtoEkranKayıt** → Kaldır.
 - C# / .NET 8 / Windows Forms; kayıt motoru olarak FFmpeg (`gdigrab`) kullanılır.
 - Derleme ve kurulum paketi GitHub Actions ile yapılır (`.github/workflows/build.yml`).
   `vX.Y.Z` biçiminde bir etiket gönderildiğinde otomatik olarak Release oluşturulur.
-- Kayıt hattını ekransız doğrulamak için: `OtoEkranKayit.exe --selftest rapor.txt`
+- Kayıt hattını ekransız doğrulamak için: `OtoEkranKayit.exe --selftest rapor.txt` (adım kaydı, teslim ve envanter de sınanır)
+- Sürüm numarası `OtoEkranKayit.csproj` içindeki `<Version>` değerinden gelir; yayın için Actions → *Derle ve Yayınla* → `release_version` girilir.
 - Kaynak kod lisansı MIT; FFmpeg GPL — bkz. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
