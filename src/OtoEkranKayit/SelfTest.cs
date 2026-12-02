@@ -8,16 +8,19 @@ namespace OtoEkranKayit;
 /// </summary>
 internal static class SelfTest
 {
+    delegate void CheckFn(string name, bool ok, string detail = "");
+
     public static int Run(string reportPath)
     {
         var sb = new StringBuilder();
         int failures = 0;
         void Line(string s) { sb.AppendLine(s); }
-        void Check(string name, bool ok, string detail = "")
+        void CheckImpl(string name, bool ok, string detail)
         {
             Line($"[{(ok ? "TAMAM" : "HATA ")}] {name}{(detail.Length > 0 ? " — " + detail : "")}");
             if (!ok) failures++;
         }
+        CheckFn Check = CheckImpl;
 
         try
         {
@@ -99,7 +102,7 @@ internal static class SelfTest
     }
 
     static void RecordOnce(string name, AppSettings s, CaptureOverrides ov, int seconds, string folder, int expectMin,
-        Action<string, bool, string> check, Action<string> line)
+        CheckFn check, Action<string> line)
     {
         var rec = new Recorder();
         bool ok = rec.Start(s, "x264", ov, out var err);
