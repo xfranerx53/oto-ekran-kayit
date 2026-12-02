@@ -255,7 +255,7 @@ internal sealed class StepRecorder : IDisposable
             var ev = NewEvent("window");
             ev.Win = title;
             ev.Proc = proc;
-            AttachShot(ev, null, null, 450, false);
+            AttachShot(ev, null, null, 450, ShotKind.Window);
             _burstChecked = false;
         }
     }
@@ -304,7 +304,7 @@ internal sealed class StepRecorder : IDisposable
             ev.Y = y;
             ev.Win = _curTitle;
             ev.Proc = _curProc;
-            if (!dbl) AttachShot(ev, x, y, 0, true);
+            if (!dbl) AttachShot(ev, x, y, 0, ShotKind.Click);
             _burstChecked = false;
             _uiaPending++;
         }
@@ -438,7 +438,7 @@ internal sealed class StepRecorder : IDisposable
         _typed.Clear();
         _maskNoted = false;
         _burstChecked = false;
-        AttachShot(ev, null, null, 0, false);
+        AttachShot(ev, null, null, 0, ShotKind.Type);
     }
 
     static string? NamedKey(int vk) => vk switch
@@ -534,7 +534,7 @@ internal sealed class StepRecorder : IDisposable
             ev.Text = text;
             ev.Win = _curTitle;
             ev.Proc = _curProc;
-            AttachShot(ev, null, null, 350, false);
+            AttachShot(ev, null, null, 350, ShotKind.Note);
         }
     }
 
@@ -612,9 +612,13 @@ internal sealed class StepRecorder : IDisposable
     // Ekran görüntüsü
     // ------------------------------------------------------------------
 
-    void AttachShot(StepEvent ev, int? mx, int? my, int delayMs, bool isClick)
+    enum ShotKind { Click, Window, Type, Note }
+
+    void AttachShot(StepEvent ev, int? mx, int? my, int delayMs, ShotKind kind)
     {
         var s = _cur!;
+        int mode = _s.ShotMode;
+        if (mode == 0) return;
         if (s.ShotCount >= _s.ShotMaxPerSession)
         {
             if (!_capLogged)
@@ -625,11 +629,37 @@ internal sealed class StepRecorder : IDisposable
             return;
         }
 
-        // Çok sık tıklamada aynı görüntüyü paylaş (disk ve gönderim yükünü azaltır)
-        if (isClick && s.LastShotPath.Length > 0 && (DateTime.UtcNow - s.LastShot).TotalMilliseconds < 1000)
+        // Disk ve gönderim yükünü azaltmak için ardışık olaylar aynı görüntüyü paylaşır.
+        // Akıllı kip: tıklama başına değil, "ekran durumu" başına görüntü. Not her zaman kendi görüntüsünü alır.
+        double since = (DateTime.UtcNow - s.LastShot).TotalMilliseconds;
+        bool share = false;
+        if (kind != ShotKind.Note)
         {
-            ev.Shot = s.LastShotPath;
-            return;
+            if (mode == 1)
+            {
+                bool noise = string.IsNullOrEmpty(ev.Win) || ev.Win == "Program Manager";
+                share = kind switch
+                {
+                    ShotKind.Click => since < 10_000,
+                    ShotKind.Window => noise || since < 3_000,
+                    ShotKind.Type => since < 3_000,
+                    _ => false,
+                };
+            }
+            else
+            {
+                share = kind == ShotKind.Click && since < 1_000;
+            }
+        }
+        if (share)
+        {
+            // Tıklamalar yakın tarihli görüntüyü paylaşır; pencere/yazı olayları için eski görüntü yanıltıcı olur, görüntüsüz kalır
+            if (kind == ShotKind.Click && s.LastShotPath.Length > 0)
+            {
+                ev.Shot = s.LastShotPath;
+                return;
+            }
+            if (kind != ShotKind.Click) return;
         }
 
         string rel = $"shots/{ev.N:0000}.jpg";

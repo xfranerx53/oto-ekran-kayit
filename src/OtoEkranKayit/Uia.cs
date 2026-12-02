@@ -52,11 +52,64 @@ internal static class Uia
         return done == work && work.IsCompletedSuccessfully && work.Result;
     }
 
+    /// <summary>
+    /// Noktadaki öğeyi bulur. Ekranı kaplayan saydam katmanlar (NVIDIA overlay gibi) FromPoint'i yanıltabildiği için,
+    /// bulunan öğe imlecin altındaki gerçek pencerenin programına ait değilse o pencerenin içinde aranır.
+    /// </summary>
+    static AutomationElement? ResolveElement(int x, int y)
+    {
+        var pt = new System.Windows.Point(x, y);
+        var el = AutomationElement.FromPoint(pt);
+        try
+        {
+            var h = Native.WindowFromPoint(new Native.POINT { X = x, Y = y });
+            if (h == IntPtr.Zero) return el;
+            var root = Native.GetAncestor(h, Native.GA_ROOT);
+            if (root == IntPtr.Zero) root = h;
+            Native.GetWindowThreadProcessId(root, out uint rootPid);
+            int elPid = el?.Current.ProcessId ?? 0;
+            if (rootPid == 0 || (el != null && elPid == (int)rootPid)) return el;
+
+            var inner = DescendInWindow(AutomationElement.FromHandle(root), pt);
+            return inner ?? el;
+        }
+        catch
+        {
+            return el;
+        }
+    }
+
+    static AutomationElement? DescendInWindow(AutomationElement rootEl, System.Windows.Point pt)
+    {
+        var walker = TreeWalker.ControlViewWalker;
+        var deadline = DateTime.UtcNow.AddMilliseconds(1500);
+        var cur = rootEl;
+        for (int depth = 0; depth < 20; depth++)
+        {
+            AutomationElement? hit = null;
+            var c = walker.GetFirstChild(cur);
+            int n = 0;
+            while (c != null && n++ < 500 && DateTime.UtcNow < deadline)
+            {
+                try
+                {
+                    var r = c.Current.BoundingRectangle;
+                    if (!r.IsEmpty && r.Contains(pt)) { hit = c; break; }
+                }
+                catch { }
+                c = walker.GetNextSibling(c);
+            }
+            if (hit == null) break;
+            cur = hit;
+        }
+        return cur;
+    }
+
     internal static UiaInfo? DescribePoint(int x, int y)
     {
         try
         {
-            var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+            var el = ResolveElement(x, y);
             if (el == null) return null;
             var info = Make(el, true);
             info.Path = AncestorPath(el);
@@ -78,8 +131,8 @@ internal static class Uia
     {
         try
         {
-            var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
-            if (el == null) return (null, "FromPoint null döndürdü");
+            var el = ResolveElement(x, y);
+            if (el == null) return (null, "öğe bulunamadı");
             var info = Make(el, true);
             info.Path = AncestorPath(el);
             return (info, null);

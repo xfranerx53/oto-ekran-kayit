@@ -41,8 +41,10 @@ internal sealed class AppSettings
     public bool LearningEnabled { get; set; } = true;
     public bool CaptureTyping { get; set; } = true;
     public bool PromptTaskName { get; set; } = true;
-    public int ShotMaxWidth { get; set; } = 1440;
-    public int ShotQuality { get; set; } = 55;
+    /// <summary>0 = kapalı, 1 = akıllı (önerilen), 2 = ayrıntılı</summary>
+    public int ShotMode { get; set; } = 1;
+    public int ShotMaxWidth { get; set; } = 1280;
+    public int ShotQuality { get; set; } = 50;
     public int ShotMaxPerSession { get; set; } = 600;
     public int SessionMaxMinutes { get; set; } = 45;
     public int StepKeepDays { get; set; } = 14;
@@ -127,6 +129,13 @@ internal sealed class AppSettings
             if (StepKeepDays == 30) StepKeepDays = 14;
             SettingsVersion = 3;
         }
+        if (SettingsVersion < 4)
+        {
+            // 1.3: akıllı ekran görüntüsü kipi
+            if (ShotMaxWidth == 1440) ShotMaxWidth = 1280;
+            if (ShotQuality == 55) ShotQuality = 50;
+            SettingsVersion = 4;
+        }
     }
 
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this))!;
@@ -143,6 +152,7 @@ internal sealed class AppSettings
         MaxFolderGB = Math.Clamp(MaxFolderGB, 0, 100000);
         MinFreeGB = Math.Clamp(MinFreeGB, 0, 10000);
         MinClipSeconds = Math.Clamp(MinClipSeconds, 0, 3600);
+        ShotMode = Math.Clamp(ShotMode, 0, 2);
         ShotMaxWidth = Math.Clamp(ShotMaxWidth, 640, 3840);
         ShotQuality = Math.Clamp(ShotQuality, 30, 95);
         ShotMaxPerSession = Math.Clamp(ShotMaxPerSession, 50, 10000);

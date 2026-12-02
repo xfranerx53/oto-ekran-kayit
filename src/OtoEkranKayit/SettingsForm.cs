@@ -26,6 +26,7 @@ internal sealed class SettingsForm : Form
 
     // Öğrenme
     CheckBox _chkLearn = null!, _chkTyping = null!, _chkPrompt = null!, _chkVideos = null!;
+    ComboBox _cmbShots = null!;
     TextBox _txtDelivery = null!;
     NumericUpDown _numKeep = null!;
     Label _lblLearnStats = null!;
@@ -283,6 +284,11 @@ internal sealed class SettingsForm : Form
             "Köşede küçük bir kutu çıkar; odağı çalmaz. Görev adı paketin adı olur (örn. \"Fatura girişi\").");
         AddWide(t, _chkPrompt);
 
+        _cmbShots = Combo(300, new Item("Kapalı (yalnızca yazılı liste)", "0"),
+            new Item("Akıllı — ekran değişince (önerilen)", "1"), new Item("Ayrıntılı — sık, çok yer kaplar", "2"));
+        _tip.SetToolTip(_cmbShots, "Akıllı: yalnızca yeni pencere/ekran durumunda, yazı bitince ve notlarda görüntü alır; değişmeyen ekranı tekrar kaydetmez.");
+        AddRow(t, "Ekran görüntüsü:", _cmbShots);
+
         _txtDelivery = new TextBox { Width = 215 };
         _tip.SetToolTip(_txtDelivery, "Adım paketleri bu klasöre kopyalanır. Google Drive masaüstü uygulamasının eşitlediği bir klasör seçerseniz Claude oradan okur. Boş = yalnızca bu bilgisayarda kalır.");
         var btnBrowse = new Button { Text = "Gözat…", AutoSize = true };
@@ -478,6 +484,7 @@ internal sealed class SettingsForm : Form
         _chkLearn.Checked = _s.LearningEnabled;
         _chkTyping.Checked = _s.CaptureTyping;
         _chkPrompt.Checked = _s.PromptTaskName;
+        Select(_cmbShots, _s.ShotMode.ToString());
         _txtDelivery.Text = _s.DeliveryFolder;
         _chkVideos.Checked = _s.DeliverVideos;
         _numKeep.Value = Math.Clamp(_s.StepKeepDays, (int)_numKeep.Minimum, (int)_numKeep.Maximum);
@@ -532,6 +539,7 @@ internal sealed class SettingsForm : Form
         n.LearningEnabled = _chkLearn.Checked;
         n.CaptureTyping = _chkTyping.Checked;
         n.PromptTaskName = _chkPrompt.Checked;
+        n.ShotMode = int.TryParse(Val(_cmbShots), out var sm) ? sm : 1;
         n.DeliveryFolder = _txtDelivery.Text.Trim();
         n.DeliverVideos = _chkVideos.Checked;
         n.StepKeepDays = (int)_numKeep.Value;
