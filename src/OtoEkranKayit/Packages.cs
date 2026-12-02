@@ -41,6 +41,7 @@ internal static class Packages
                     if (n > 0 || !File.Exists(Path.Combine(MachineDir(s), "envanter.md"))) WriteInventory(s);
                 }
                 CleanupOld(s);
+                EnforceSizeCap(s);
             }
             catch (Exception ex)
             {
@@ -264,6 +265,37 @@ internal static class Packages
                 }
             }
             try { if (!Directory.EnumerateFileSystemEntries(day).Any()) Directory.Delete(day); } catch { }
+        }
+    }
+
+    /// <summary>Yerel adım klasörü StepMaxMB'ı aşarsa en eski (teslim edilmiş/kapanmış) oturumları siler.</summary>
+    static void EnforceSizeCap(AppSettings s)
+    {
+        var root = Paths.StepsRoot(s);
+        if (!Directory.Exists(root)) return;
+        long cap = (long)s.StepMaxMB * 1024 * 1024;
+        long Size(string d) => new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        long total = Size(root);
+        if (total <= cap) return;
+
+        bool needDelivered = DeliveryConfigured(s);
+        var sessions = ClosedSessionFolders(s)
+            .Where(d => !needDelivered || File.Exists(Path.Combine(d, DoneMarker)))
+            .OrderBy(d => Directory.GetLastWriteTime(d)).ToList();
+        foreach (var d in sessions)
+        {
+            if (total <= cap) break;
+            try
+            {
+                long sz = Size(d);
+                Directory.Delete(d, true);
+                total -= sz;
+                Log.Info("Boyut sınırı nedeniyle eski adım paketi silindi: " + d);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Adım paketi silinemedi: " + ex.Message);
+            }
         }
     }
 

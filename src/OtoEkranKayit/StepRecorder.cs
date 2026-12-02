@@ -62,6 +62,8 @@ internal sealed class StepRecorder : IDisposable
         public DateTime LastEvent;
         public DateTime LastShot = DateTime.MinValue;
         public string LastShotPath = "";
+        public byte[]? LastThumb;
+        public string? SavedRel;
         public int Counter;
         public int ShotCount;
         public bool Dirty;
@@ -624,7 +626,7 @@ internal sealed class StepRecorder : IDisposable
         }
 
         // Çok sık tıklamada aynı görüntüyü paylaş (disk ve gönderim yükünü azaltır)
-        if (isClick && s.LastShotPath.Length > 0 && (DateTime.UtcNow - s.LastShot).TotalMilliseconds < 500)
+        if (isClick && s.LastShotPath.Length > 0 && (DateTime.UtcNow - s.LastShot).TotalMilliseconds < 1000)
         {
             ev.Shot = s.LastShotPath;
             return;
@@ -642,11 +644,74 @@ internal sealed class StepRecorder : IDisposable
         s.Pending.Add(Task.Run(async () =>
         {
             if (delayMs > 0) await Task.Delay(delayMs).ConfigureAwait(false);
-            CaptureShot(path, mx, my, cfg.ShotMaxWidth, cfg.ShotQuality);
+            byte[]? prev;
+            lock (_gate) prev = s.LastThumb;
+            var res = CaptureShot(path, mx, my, cfg.ShotMaxWidth, cfg.ShotQuality, prev);
+            lock (_gate)
+            {
+                if (res.Saved)
+                {
+                    s.LastThumb = res.Thumb;
+                    s.SavedRel = rel;
+                }
+                else if (res.Failed || !res.Saved)
+                {
+                    // Ekran öncekiyle aynı (veya alınamadı): bu olayların görüntüsü önceki kayıtlı görüntüye bağlanır
+                    string? fallback = s.SavedRel;
+                    foreach (var e in s.Events)
+                        if (e.Shot == rel) e.Shot = fallback;
+                    if (s.LastShotPath == rel) s.LastShotPath = fallback ?? "";
+                    s.ShotCount--;
+                    s.Dirty = true;
+                }
+            }
         }));
     }
 
-    internal static void CaptureShot(string path, int? mx, int? my, int maxWidth, int quality)
+    internal readonly record struct ShotResult(bool Saved, bool Failed, byte[]? Thumb);
+
+    const int ThumbW = 192, ThumbH = 108;
+
+    static byte[] Thumb(Bitmap src)
+    {
+        using var t = new Bitmap(ThumbW, ThumbH, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(t))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            g.DrawImage(src, 0, 0, ThumbW, ThumbH);
+        }
+        var data = t.LockBits(new Rectangle(0, 0, ThumbW, ThumbH), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            var raw = new byte[data.Stride * ThumbH];
+            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, raw, 0, raw.Length);
+            var gray = new byte[ThumbW * ThumbH];
+            for (int y = 0; y < ThumbH; y++)
+                for (int x = 0; x < ThumbW; x++)
+                {
+                    int i = y * data.Stride + x * 3;
+                    gray[y * ThumbW + x] = (byte)((raw[i] * 29 + raw[i + 1] * 150 + raw[i + 2] * 77) >> 8);
+                }
+            return gray;
+        }
+        finally
+        {
+            t.UnlockBits(data);
+        }
+    }
+
+    /// <summary>Ekran önceki kayıtlı görüntüden belirgin biçimde farklı değilse true.</summary>
+    static bool Unchanged(byte[] a, byte[]? b)
+    {
+        if (b == null || a.Length != b.Length) return false;
+        int diff = 0;
+        for (int i = 0; i < a.Length; i++)
+            if (Math.Abs(a[i] - b[i]) > 10 && ++diff >= 3) return false;
+        return true;
+    }
+
+    /// <summary>Ekranı kaydeder; önceki görüntüyle aynıysa dosya yazmaz (disk tasarrufu).</summary>
+    internal static ShotResult CaptureShot(string path, int? mx, int? my, int maxWidth, int quality, byte[]? prevThumb = null)
     {
         try
         {
@@ -654,16 +719,19 @@ internal sealed class StepRecorder : IDisposable
             var b = Screen.FromPoint(new Point(c.X, c.Y)).Bounds;
             using var full = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(full))
-            {
                 g.CopyFromScreen(b.Location, Point.Empty, b.Size);
-                if (mx.HasValue && my.HasValue)
-                {
-                    int cx = mx.Value - b.X, cy = my.Value - b.Y;
-                    using var red = new Pen(Color.Red, 3);
-                    using var yel = new Pen(Color.Yellow, 1);
-                    g.DrawEllipse(red, cx - 16, cy - 16, 32, 32);
-                    g.DrawEllipse(yel, cx - 19, cy - 19, 38, 38);
-                }
+
+            var thumb = Thumb(full);
+            if (Unchanged(thumb, prevThumb)) return new ShotResult(false, false, null);
+
+            if (mx.HasValue && my.HasValue)
+            {
+                using var g = Graphics.FromImage(full);
+                int cx = mx.Value - b.X, cy = my.Value - b.Y;
+                using var red = new Pen(Color.Red, 3);
+                using var yel = new Pen(Color.Yellow, 1);
+                g.DrawEllipse(red, cx - 16, cy - 16, 32, 32);
+                g.DrawEllipse(yel, cx - 19, cy - 19, 38, 38);
             }
 
             if (b.Width > maxWidth)
@@ -681,10 +749,12 @@ internal sealed class StepRecorder : IDisposable
             {
                 SaveJpeg(full, path, quality);
             }
+            return new ShotResult(true, false, thumb);
         }
         catch (Exception ex)
         {
             Log.Warn("Ekran görüntüsü alınamadı: " + ex.Message);
+            return new ShotResult(false, true, null);
         }
     }
 

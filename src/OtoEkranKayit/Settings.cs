@@ -41,11 +41,13 @@ internal sealed class AppSettings
     public bool LearningEnabled { get; set; } = true;
     public bool CaptureTyping { get; set; } = true;
     public bool PromptTaskName { get; set; } = true;
-    public int ShotMaxWidth { get; set; } = 1600;
-    public int ShotQuality { get; set; } = 60;
-    public int ShotMaxPerSession { get; set; } = 1200;
+    public int ShotMaxWidth { get; set; } = 1440;
+    public int ShotQuality { get; set; } = 55;
+    public int ShotMaxPerSession { get; set; } = 600;
     public int SessionMaxMinutes { get; set; } = 45;
-    public int StepKeepDays { get; set; } = 30;
+    public int StepKeepDays { get; set; } = 14;
+    /// <summary>Yerel adım klasörünün üst sınırı (MB); aşılırsa en eski kapanmış oturumlar silinir.</summary>
+    public int StepMaxMB { get; set; } = 2048;
     /// <summary>Teslim klasörü (ör. Google Drive'da eşitlenen klasör). Boşsa yalnızca yerelde tutulur.</summary>
     public string DeliveryFolder { get; set; } = "";
     public bool DeliverVideos { get; set; } = false;
@@ -106,14 +108,25 @@ internal sealed class AppSettings
     /// <summary>1.0 → 1.1: öğrenme modu için daha uygun varsayılanlar (yalnızca bir kez).</summary>
     void Migrate()
     {
-        if (SettingsVersion >= 2) return;
-        if (SettingsVersion == 1 || FirstRunDone)
+        if (SettingsVersion < 2)
         {
-            if (IdleSeconds == 60) IdleSeconds = 180;
-            if (Fps == 15) Fps = 10;
-            CountKeyboard = true;
+            if (SettingsVersion == 1 || FirstRunDone)
+            {
+                if (IdleSeconds == 60) IdleSeconds = 180;
+                if (Fps == 15) Fps = 10;
+                CountKeyboard = true;
+            }
+            SettingsVersion = 2;
         }
-        SettingsVersion = 2;
+        if (SettingsVersion < 3)
+        {
+            // 1.2: ekran görüntüleri daha az yer kaplasın
+            if (ShotMaxWidth == 1600) ShotMaxWidth = 1440;
+            if (ShotQuality == 60) ShotQuality = 55;
+            if (ShotMaxPerSession == 1200) ShotMaxPerSession = 600;
+            if (StepKeepDays == 30) StepKeepDays = 14;
+            SettingsVersion = 3;
+        }
     }
 
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this))!;
@@ -135,6 +148,7 @@ internal sealed class AppSettings
         ShotMaxPerSession = Math.Clamp(ShotMaxPerSession, 50, 10000);
         SessionMaxMinutes = Math.Clamp(SessionMaxMinutes, 5, 600);
         StepKeepDays = Math.Clamp(StepKeepDays, 1, 3650);
+        StepMaxMB = Math.Clamp(StepMaxMB, 100, 1000000);
         DeliveryFolder = (DeliveryFolder ?? "").Trim();
         RecentTasks ??= new();
         if (string.IsNullOrWhiteSpace(OutputFolder)) OutputFolder = Paths.DefaultOutputFolder;
