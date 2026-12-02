@@ -1,1 +1,102 @@
-# oto-ekran-kayit
+# OtoEkranKayıt
+
+Fare hareket ettiği anda **otomatik ekran kaydı başlatan**, fare belli bir süre durunca **kaydı kendiliğinden bitiren**
+Windows 10 / Windows 11 uygulaması. Sistem tepsisinde (saatin yanında) sessizce çalışır.
+
+## Özellikler
+
+- Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 60 sn) hareketsiz kalınca otomatik biter
+- Otomatik kaydı istediğiniz an açıp kapatabilirsiniz (tepsi menüsü veya `Ctrl+Alt+P`); elle kayıt da alınabilir (`Ctrl+Alt+R`)
+- Ayarlar penceresi: bekleme süresi, hareket hassasiyeti, tıklama/klavye etkinliği, monitör seçimi, FPS, kalite, çözünürlük,
+  imleç, video kodlayıcı, mikrofon, dosya bölme, kayıt klasörü, eski kayıtları otomatik silme, disk sınırı
+- NVIDIA / Intel / AMD ekran kartı kodlayıcılarını otomatik algılar (işlemciyi yormaz); yoksa yazılım kodlayıcıya döner
+- Çıktı: standart **MP4** (H.264). Elektrik kesilse bile o ana kadarki kayıt kurtarılır
+- Oturum kilitlenince veya bilgisayar uykuya geçince kayıt durur
+- Windows ile birlikte otomatik başlar (kapatılabilir)
+- Kurulum için yönetici yetkisi gerekmez; .NET veya başka bir program kurmanız gerekmez
+
+## Kurulum
+
+1. Bu sayfanın sağındaki **Releases** bölümüne girin (veya doğrudan:
+   `https://github.com/xfranerx53/oto-ekran-kayit/releases/latest`).
+   Depo **özel (private)** ise önce GitHub hesabınızla giriş yapmış olmalısınız.
+2. **Assets** altındaki **`OtoEkranKayit-Setup.exe`** dosyasını indirin.
+3. İndirdiğiniz dosyaya çift tıklayın.
+4. **Windows "Bilgisayarınızı korudu" (SmartScreen) uyarısı çıkarsa** — uygulama ücretli bir sertifikayla
+   imzalanmadığı için normaldir:
+   - **Ek bilgi** yazısına tıklayın
+   - **Yine de çalıştır** düğmesine basın
+5. Kurulum sihirbazında **İleri → Kur → Bitir** deyin. Son ekranda "şimdi başlat" kutusu işaretli gelir.
+6. Uygulama açılınca ayarlar penceresi görünür. Pencereyi kapatabilirsiniz; uygulama tepsiden çalışmaya devam eder.
+   Tepsi ikonunu göremezseniz saatin yanındaki **^** okuna tıklayın, ikonu sürükleyip görev çubuğuna sabitleyebilirsiniz.
+
+> Tarayıcı veya antivirüs dosyayı "yaygın olmayan indirme" diye işaretleyebilir. İmzasız ve ekran kaydı yapan
+> programlarda bu olağandır. Dosyayı yalnızca bu depodaki Releases sayfasından indirin.
+
+## Kullanım
+
+| Durum | Tepsi ikonu |
+|---|---|
+| Fare bekleniyor | Gri nokta |
+| Kayıt yapılıyor | **Kırmızı nokta** |
+| Otomatik kayıt kapalı | Üstü çizili ikon |
+
+- **Tepsi ikonuna çift tıklama**: Ayarlar
+- **Sağ tık menüsü**: Otomatik kayıt aç/kapat, kaydı elle başlat/durdur, kayıt klasörünü aç, ayarlar, güncelleme denetimi, çıkış
+- **Kısayollar**: `Ctrl+Alt+R` kaydı elle başlat/durdur · `Ctrl+Alt+P` otomatik kaydı aç/kapat
+- Kayıtlar varsayılan olarak `Videolar\OtoEkranKayit` klasörüne `Kayit_2026-12-02_16-30-12.mp4` biçiminde kaydedilir
+
+### Nasıl çalışır?
+
+1. Fare en az *hareket hassasiyeti* kadar piksel kıpırdarsa (veya tıklanırsa) kayıt başlar.
+2. Her hareket bekleme sayacını sıfırlar.
+3. Fare *bekleme süresi* boyunca hiç kıpırdamazsa kayıt biter ve dosya hazırlanır.
+4. *Çok kısa kayıtlar* (varsayılan 5 sn'den kısa) otomatik silinir; böylece yanlışlıkla kıpırdayan fare çöp dosya bırakmaz.
+
+> Kayıt, fare kıpırdadıktan yaklaşık 1-2 saniye sonra başlar (kodlayıcının açılması için gereken süre).
+
+## Ayarlar
+
+| Sekme | Ayar | Açıklama |
+|---|---|---|
+| Genel | Otomatik kayıt | Fare hareketiyle kaydı aç/kapat |
+| Genel | Hareketsiz kalınca bitir (sn) | Varsayılan 60 |
+| Genel | Hareket hassasiyeti (piksel) | Varsayılan 5; küçük değer daha hassas |
+| Genel | Tıklama / klavye etkinlik sayılsın | Varsayılan: tıklama evet, klavye hayır |
+| Genel | Windows ile başlat, kısayollar, bildirimler, güncelleme denetimi | |
+| Kayıt | Ekran | Ana monitör, tüm monitörler veya belirli monitör |
+| Kayıt | FPS / kalite / çözünürlük ölçeği | Varsayılan 15 FPS, orta kalite, %100 |
+| Kayıt | Video kodlayıcı | Otomatik (önerilen), yazılım, NVIDIA, Intel, AMD |
+| Kayıt | Mikrofon | Varsayılan kapalı |
+| Kayıt | Dosya bölme | Varsayılan 30 dk'da bir yeni dosya (0 = bölme) |
+| Depolama | Kayıt klasörü | Varsayılan `Videolar\OtoEkranKayit` |
+| Depolama | Eski kayıtları sil / klasör üst sınırı | Varsayılan kapalı (siz açana kadar hiçbir şey silinmez) |
+| Depolama | Boş alan sınırı | Varsayılan 2 GB'tan azsa kayıt almaz |
+
+Ayarlar `%APPDATA%\OtoEkranKayit\settings.json` dosyasında, günlükler `%APPDATA%\OtoEkranKayit\logs` klasöründe tutulur.
+
+## Sorun giderme
+
+- **Kayıt başlamıyor**: Tepsi ikonu "otomatik kayıt kapalı" (üstü çizili) olabilir. Menüden açın.
+- **Kayıt dosyası çıkmıyor / hata balonu**: Ayarlar → Hakkında → *Günlük klasörünü aç* ile en son günlük dosyasına bakın ve bana gönderin.
+- **Ekran görüntüsü siyah**: Korumalı içerikler (Netflix gibi) ve Windows'un yönetici onay (UAC) ekranı kayda girmez.
+- **Mikrofon seçince kayıt açılmıyor**: Mikrofonu "Kapalı" yapın; uygulama bu durumda oturum boyunca sesi otomatik kapatır.
+- **Disk doluyor**: Depolama sekmesinden *eski kayıtları sil* veya *klasör üst sınırı* ayarlayın; kaliteyi/FPS'i/çözünürlüğü düşürün.
+
+## Gizlilik ve yasal not
+
+Uygulama ekranı **yalnızca bu bilgisayardaki klasöre** kaydeder, internete hiçbir şey göndermez (tek ağ isteği: isteğe bağlı
+güncelleme denetimi). Kayıt sırasında tepsi ikonu kırmızı olur; uygulama gizli çalışacak şekilde tasarlanmamıştır.
+Çalışanların kullandığı bilgisayarlarda kullanacaksanız ilgili kişilere önceden bilgi verilmesi (KVKK aydınlatma yükümlülüğü) gerekir.
+
+## Kaldırma
+
+Başlat menüsü → Ayarlar → Uygulamalar → **OtoEkranKayıt** → Kaldır. Kayıt klasörünüzdeki videolar silinmez.
+
+## Geliştiriciler için
+
+- C# / .NET 8 / Windows Forms; kayıt motoru olarak FFmpeg (`gdigrab`) kullanılır.
+- Derleme ve kurulum paketi GitHub Actions ile yapılır (`.github/workflows/build.yml`).
+  `vX.Y.Z` biçiminde bir etiket gönderildiğinde otomatik olarak Release oluşturulur.
+- Kayıt hattını ekransız doğrulamak için: `OtoEkranKayit.exe --selftest rapor.txt`
+- Kaynak kod lisansı MIT; FFmpeg GPL — bkz. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

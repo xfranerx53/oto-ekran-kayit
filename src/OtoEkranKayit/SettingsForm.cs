@@ -1,0 +1,494 @@
+using System.Diagnostics;
+
+namespace OtoEkranKayit;
+
+internal sealed class SettingsForm : Form
+{
+    sealed record Item(string Text, string Value)
+    {
+        public override string ToString() => Text;
+    }
+
+    readonly TrayApp _app;
+    AppSettings _s;
+    readonly ToolTip _tip = new() { AutoPopDelay = 20000, InitialDelay = 400 };
+
+    // Genel
+    CheckBox _chkAuto = null!, _chkClicks = null!, _chkKeyboard = null!, _chkStartup = null!,
+             _chkHotkeys = null!, _chkNotify = null!, _chkUpdate = null!;
+    NumericUpDown _numIdle = null!, _numThreshold = null!;
+
+    // Kayıt
+    ComboBox _cmbMonitor = null!, _cmbFps = null!, _cmbQuality = null!, _cmbScale = null!,
+             _cmbEncoder = null!, _cmbAudio = null!;
+    CheckBox _chkCursor = null!;
+    NumericUpDown _numSegment = null!;
+
+    // Depolama
+    TextBox _txtFolder = null!;
+    NumericUpDown _numDays = null!, _numMaxGB = null!, _numMinFree = null!, _numMinClip = null!;
+    Label _lblStats = null!;
+
+    // Hakkında
+    Label _lblFfmpeg = null!, _lblEncoder = null!;
+    Button _btnRedetect = null!;
+
+    public SettingsForm(TrayApp app, AppSettings s)
+    {
+        _app = app;
+        _s = s;
+
+        Text = $"{Paths.AppName} — Ayarlar";
+        AutoScaleDimensions = new SizeF(96f, 96f);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(660, 600);
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        tabs.TabPages.Add(BuildGeneral());
+        tabs.TabPages.Add(BuildRecording());
+        tabs.TabPages.Add(BuildStorage());
+        tabs.TabPages.Add(BuildAbout());
+        root.Controls.Add(tabs, 0, 0);
+
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            AutoSize = true,
+            Padding = new Padding(8),
+        };
+        var btnSave = new Button { Text = "Kaydet", AutoSize = true, MinimumSize = new Size(100, 32) };
+        var btnCancel = new Button { Text = "İptal", AutoSize = true, MinimumSize = new Size(100, 32) };
+        var btnReset = new Button { Text = "Varsayılana dön", AutoSize = true, MinimumSize = new Size(130, 32) };
+        btnSave.Click += (_, _) => SaveAndClose();
+        btnCancel.Click += (_, _) => Close();
+        btnReset.Click += (_, _) =>
+        {
+            if (MessageBox.Show("Tüm ayarlar varsayılan değerlere döndürülsün mü? (Kaydet'e basana kadar uygulanmaz)",
+                    Paths.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                var d = new AppSettings { DetectedEncoder = _s.DetectedEncoder };
+                _s = d;
+                LoadToControls();
+            }
+        };
+        buttons.Controls.AddRange(new Control[] { btnSave, btnCancel, btnReset });
+        root.Controls.Add(buttons, 0, 1);
+        Controls.Add(root);
+
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
+        LoadToControls();
+    }
+
+    // ------------------------------------------------------------------
+    // Sekmeler
+    // ------------------------------------------------------------------
+
+    static TableLayoutPanel NewTable()
+    {
+        var t = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            AutoScroll = true,
+            Padding = new Padding(12),
+        };
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return t;
+    }
+
+    static void AddRow(TableLayoutPanel t, string label, Control c)
+    {
+        var l = new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 12, 8) };
+        c.Margin = new Padding(3, 5, 3, 5);
+        c.Anchor = AnchorStyles.Left;
+        int row = t.RowCount++;
+        t.Controls.Add(l, 0, row);
+        t.Controls.Add(c, 1, row);
+    }
+
+    static void AddWide(TableLayoutPanel t, Control c)
+    {
+        c.Margin = new Padding(3, 6, 3, 6);
+        c.Anchor = AnchorStyles.Left;
+        int row = t.RowCount++;
+        t.Controls.Add(c, 0, row);
+        t.SetColumnSpan(c, 2);
+    }
+
+    CheckBox Check(string text, string tip)
+    {
+        var c = new CheckBox { Text = text, AutoSize = true };
+        _tip.SetToolTip(c, tip);
+        return c;
+    }
+
+    NumericUpDown Num(int min, int max, string tip)
+    {
+        var n = new NumericUpDown { Minimum = min, Maximum = max, Width = 90, TextAlign = HorizontalAlignment.Right };
+        _tip.SetToolTip(n, tip);
+        return n;
+    }
+
+    static ComboBox Combo(int width, params Item[] items)
+    {
+        var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = width };
+        c.Items.AddRange(items.Cast<object>().ToArray());
+        return c;
+    }
+
+    TabPage BuildGeneral()
+    {
+        var page = new TabPage("Genel");
+        var t = NewTable();
+
+        _chkAuto = Check("Fare hareket edince otomatik kayıt başlat",
+            "Kapalıysa uygulama kendiliğinden kayda başlamaz; yalnızca elle (menü veya Ctrl+Alt+R) kayıt alırsınız.");
+        AddWide(t, _chkAuto);
+
+        _numIdle = Num(5, 3600, "Fare bu süre boyunca hiç kıpırdamazsa kayıt otomatik biter. Örn. 60 = 1 dakika.");
+        AddRow(t, "Hareketsiz kalınca kaydı bitir (saniye):", _numIdle);
+
+        _numThreshold = Num(1, 200, "Küçük titreşimlerin kaydı başlatmaması için en az bu kadar piksel hareket gerekir. Küçük değer = daha hassas.");
+        AddRow(t, "Hareket hassasiyeti (piksel):", _numThreshold);
+
+        _chkClicks = Check("Fare tıklaması da etkinlik sayılsın",
+            "Fare düğmesine basmak da \"hareket\" kabul edilir (kayıt başlar / bekleme süresi sıfırlanır).");
+        AddWide(t, _chkClicks);
+
+        _chkKeyboard = Check("Klavye tuşları da etkinlik sayılsın",
+            "Klavyede yazarken fare durgun olsa bile kayıt devam etsin / başlasın.");
+        AddWide(t, _chkKeyboard);
+
+        _chkStartup = Check("Windows ile birlikte başlat",
+            "Bilgisayar açıldığında uygulama tepsiye sessizce yerleşir.");
+        AddWide(t, _chkStartup);
+
+        _chkHotkeys = Check("Kısayol tuşlarını etkinleştir (Ctrl+Alt+R, Ctrl+Alt+P)",
+            "Ctrl+Alt+R: kaydı elle başlat/durdur.\nCtrl+Alt+P: otomatik kaydı aç/kapat.");
+        AddWide(t, _chkHotkeys);
+
+        _chkNotify = Check("Kayıt başladı/bitti bildirimlerini göster",
+            "Hatalar ve önemli uyarılar bu seçenekten bağımsız olarak her zaman gösterilir.");
+        AddWide(t, _chkNotify);
+
+        _chkUpdate = Check("Güncellemeleri otomatik denetle",
+            "Günde en fazla bir kez GitHub'da yeni sürüm olup olmadığına bakar.");
+        AddWide(t, _chkUpdate);
+
+        page.Controls.Add(t);
+        return page;
+    }
+
+    TabPage BuildRecording()
+    {
+        var page = new TabPage("Kayıt");
+        var t = NewTable();
+
+        _cmbMonitor = Combo(300);
+        _cmbMonitor.Items.Add(new Item("Ana monitör", ""));
+        _cmbMonitor.Items.Add(new Item("Tüm monitörler", "ALL"));
+        var screens = Screen.AllScreens;
+        for (int i = 0; i < screens.Length; i++)
+        {
+            var sc = screens[i];
+            _cmbMonitor.Items.Add(new Item(
+                $"Monitör {i + 1}: {sc.Bounds.Width}×{sc.Bounds.Height}{(sc.Primary ? " (ana)" : "")}", sc.DeviceName));
+        }
+        AddRow(t, "Kaydedilecek ekran:", _cmbMonitor);
+
+        _cmbFps = Combo(120, new Item("5", "5"), new Item("10", "10"), new Item("15 (önerilen)", "15"),
+            new Item("20", "20"), new Item("30", "30"));
+        AddRow(t, "Saniyedeki kare (FPS):", _cmbFps);
+
+        _cmbQuality = Combo(220, new Item("Düşük (en küçük dosya)", "0"), new Item("Orta (önerilen)", "1"),
+            new Item("Yüksek (büyük dosya)", "2"));
+        AddRow(t, "Görüntü kalitesi:", _cmbQuality);
+
+        _cmbScale = Combo(220, new Item("%100 (orijinal boyut)", "100"), new Item("%75", "75"),
+            new Item("%50 (yarı boyut, küçük dosya)", "50"));
+        AddRow(t, "Çözünürlük ölçeği:", _cmbScale);
+
+        _chkCursor = Check("Fare imlecini kayda dahil et", "Kapalıysa imleç görünmez.");
+        AddWide(t, _chkCursor);
+
+        _cmbEncoder = Combo(300,
+            new Item("Otomatik (önerilen)", "auto"),
+            new Item("Yazılım — işlemci (x264)", "x264"),
+            new Item("NVIDIA ekran kartı (NVENC)", "nvenc"),
+            new Item("Intel ekran kartı (Quick Sync)", "qsv"),
+            new Item("AMD ekran kartı (AMF)", "amf"));
+        _tip.SetToolTip(_cmbEncoder,
+            "Otomatik: bilgisayarınızda çalışan en iyi kodlayıcı seçilir. Ekran kartı kodlayıcısı işlemciyi yormaz.");
+        AddRow(t, "Video kodlayıcı:", _cmbEncoder);
+
+        _cmbAudio = Combo(300, new Item("Kapalı (sessiz kayıt)", ""));
+        _tip.SetToolTip(_cmbAudio, "İsterseniz mikrofon sesi de kaydedilir. Liste birkaç saniye içinde dolar.");
+        AddRow(t, "Mikrofon:", _cmbAudio);
+
+        _numSegment = Num(0, 600, "Uzun kayıtlar bu kadar dakikada bir yeni dosyaya bölünür. 0 = bölme.");
+        AddRow(t, "Dosyayı şu kadar dakikada bir böl (0 = bölme):", _numSegment);
+
+        page.Controls.Add(t);
+        return page;
+    }
+
+    TabPage BuildStorage()
+    {
+        var page = new TabPage("Depolama");
+        var t = NewTable();
+
+        _txtFolder = new TextBox { Width = 330 };
+        var btnBrowse = new Button { Text = "Gözat…", AutoSize = true };
+        btnBrowse.Click += (_, _) =>
+        {
+            using var dlg = new FolderBrowserDialog { Description = "Kayıtların saklanacağı klasör", UseDescriptionForTitle = true };
+            if (Directory.Exists(_txtFolder.Text)) dlg.InitialDirectory = _txtFolder.Text;
+            if (dlg.ShowDialog(this) == DialogResult.OK) _txtFolder.Text = dlg.SelectedPath;
+        };
+        var btnOpen = new Button { Text = "Aç", AutoSize = true };
+        btnOpen.Click += (_, _) => _app.OpenOutputFolder();
+        var folderPanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+        folderPanel.Controls.AddRange(new Control[] { _txtFolder, btnBrowse, btnOpen });
+        AddRow(t, "Kayıt klasörü:", folderPanel);
+
+        _numMinClip = Num(0, 3600, "Bu süreden kısa kayıtlar (yanlışlıkla fare kıpırdaması) otomatik silinir. 0 = silme.");
+        AddRow(t, "Şundan kısa kayıtları sil (saniye):", _numMinClip);
+
+        _numDays = Num(0, 36500, "Bu günden eski kayıtlar otomatik silinir. 0 = hiç silme.");
+        AddRow(t, "Şu günden eski kayıtları sil (0 = silme):", _numDays);
+
+        _numMaxGB = Num(0, 100000, "Klasör bu boyutu aşarsa en eski kayıtlar silinir. 0 = sınırsız.");
+        AddRow(t, "Klasör üst sınırı, GB (0 = sınırsız):", _numMaxGB);
+
+        _numMinFree = Num(0, 10000, "Diskte bu kadar GB'tan az boş yer kalırsa yeni kayıt başlamaz, süren kayıt durdurulur.");
+        AddRow(t, "Boş alan şundan azsa kaydetme, GB:", _numMinFree);
+
+        _lblStats = new Label { AutoSize = true, ForeColor = SystemColors.GrayText };
+        AddWide(t, _lblStats);
+
+        var note = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(600, 0),
+            ForeColor = SystemColors.GrayText,
+            Text = "Not: Otomatik silme yalnızca bu uygulamanın oluşturduğu \"Kayit_…mp4\" dosyalarına dokunur; klasördeki diğer dosyalara dokunmaz.",
+        };
+        AddWide(t, note);
+
+        page.Controls.Add(t);
+        return page;
+    }
+
+    TabPage BuildAbout()
+    {
+        var page = new TabPage("Hakkında");
+        var t = NewTable();
+
+        AddWide(t, new Label { AutoSize = true, Font = new Font(Font.FontFamily, 13f, FontStyle.Bold), Text = Paths.AppName });
+        AddWide(t, new Label { AutoSize = true, Text = $"Sürüm {Paths.Version}" });
+
+        _lblFfmpeg = new Label { AutoSize = true, Text = "FFmpeg: denetleniyor…" };
+        AddWide(t, _lblFfmpeg);
+
+        _lblEncoder = new Label { AutoSize = true };
+        AddWide(t, _lblEncoder);
+
+        _btnRedetect = new Button { Text = "Kodlayıcıyı yeniden test et", AutoSize = true };
+        _btnRedetect.Click += async (_, _) =>
+        {
+            _btnRedetect.Enabled = false;
+            _lblEncoder.Text = "Test ediliyor (birkaç saniye sürebilir)…";
+            try
+            {
+                var enc = await _app.RedetectEncoderAsync();
+                if (!IsDisposed) _lblEncoder.Text = "Algılanan kodlayıcı: " + Ffmpeg.EncoderTitle(enc);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed) _lblEncoder.Text = "Test başarısız: " + ex.Message;
+            }
+            if (!IsDisposed) _btnRedetect.Enabled = true;
+        };
+        AddWide(t, _btnRedetect);
+
+        var btnLogs = new Button { Text = "Günlük (log) klasörünü aç", AutoSize = true };
+        btnLogs.Click += (_, _) => _app.OpenLogFolder();
+        AddWide(t, btnLogs);
+
+        var btnUpd = new Button { Text = "Güncellemeleri denetle", AutoSize = true };
+        btnUpd.Click += async (_, _) =>
+        {
+            btnUpd.Enabled = false;
+            await _app.CheckUpdateAsync(true);
+            if (!IsDisposed) btnUpd.Enabled = true;
+        };
+        AddWide(t, btnUpd);
+
+        var btnWeb = new Button { Text = "GitHub sayfasını aç", AutoSize = true };
+        btnWeb.Click += (_, _) => Updater.OpenUrl($"https://github.com/{Paths.RepoOwner}/{Paths.RepoName}");
+        AddWide(t, btnWeb);
+
+        AddWide(t, new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(600, 0),
+            ForeColor = SystemColors.GrayText,
+            Text = "Kısayollar:  Ctrl+Alt+R = kaydı elle başlat/durdur   •   Ctrl+Alt+P = otomatik kaydı aç/kapat\n" +
+                   "Uygulama sistem tepsisinde (saat yanındaki ^ simgesi) çalışır. Bu pencereyi kapatmak uygulamayı kapatmaz; tamamen kapatmak için tepsi ikonu → Çıkış.\n" +
+                   "Kayıt için FFmpeg (GPL) kullanılır: ffmpeg.org",
+        });
+
+        page.Controls.Add(t);
+        return page;
+    }
+
+    // ------------------------------------------------------------------
+    // Değer aktarımı
+    // ------------------------------------------------------------------
+
+    static void Select(ComboBox c, string value)
+    {
+        foreach (var o in c.Items)
+        {
+            if (o is Item it && it.Value == value)
+            {
+                c.SelectedItem = o;
+                return;
+            }
+        }
+        if (c.Items.Count > 0) c.SelectedIndex = 0;
+    }
+
+    static string Val(ComboBox c) => (c.SelectedItem as Item)?.Value ?? "";
+
+    void LoadToControls()
+    {
+        _chkAuto.Checked = _s.AutoRecordEnabled;
+        _numIdle.Value = Math.Clamp(_s.IdleSeconds, (int)_numIdle.Minimum, (int)_numIdle.Maximum);
+        _numThreshold.Value = Math.Clamp(_s.MovementThresholdPx, (int)_numThreshold.Minimum, (int)_numThreshold.Maximum);
+        _chkClicks.Checked = _s.CountClicks;
+        _chkKeyboard.Checked = _s.CountKeyboard;
+        _chkStartup.Checked = _s.StartWithWindows;
+        _chkHotkeys.Checked = _s.HotkeysEnabled;
+        _chkNotify.Checked = _s.ShowNotifications;
+        _chkUpdate.Checked = _s.CheckUpdates;
+
+        Select(_cmbMonitor, _s.Monitor);
+        Select(_cmbFps, _s.Fps.ToString());
+        Select(_cmbQuality, _s.Quality.ToString());
+        Select(_cmbScale, _s.ScalePercent.ToString());
+        _chkCursor.Checked = _s.DrawCursor;
+        Select(_cmbEncoder, _s.Encoder);
+        if (!string.IsNullOrEmpty(_s.AudioDevice) && !_cmbAudio.Items.Cast<Item>().Any(i => i.Value == _s.AudioDevice))
+            _cmbAudio.Items.Add(new Item(_s.AudioDevice, _s.AudioDevice));
+        Select(_cmbAudio, _s.AudioDevice);
+        _numSegment.Value = Math.Clamp(_s.SegmentMinutes, (int)_numSegment.Minimum, (int)_numSegment.Maximum);
+
+        _txtFolder.Text = _s.OutputFolder;
+        _numMinClip.Value = Math.Clamp(_s.MinClipSeconds, (int)_numMinClip.Minimum, (int)_numMinClip.Maximum);
+        _numDays.Value = Math.Clamp(_s.DeleteAfterDays, (int)_numDays.Minimum, (int)_numDays.Maximum);
+        _numMaxGB.Value = Math.Clamp(_s.MaxFolderGB, (int)_numMaxGB.Minimum, (int)_numMaxGB.Maximum);
+        _numMinFree.Value = Math.Clamp(_s.MinFreeGB, (int)_numMinFree.Minimum, (int)_numMinFree.Maximum);
+
+        var (count, bytes) = StorageManager.GetStats(_s.OutputFolder);
+        _lblStats.Text = $"Klasörde şu an {count} kayıt var, toplam {bytes / 1024.0 / 1024.0 / 1024.0:0.00} GB.";
+
+        UpdateEncoderLabel();
+    }
+
+    void UpdateEncoderLabel()
+    {
+        var det = _app.Current.DetectedEncoder;
+        _lblEncoder.Text = string.IsNullOrEmpty(det)
+            ? "Algılanan kodlayıcı: henüz test edilmedi"
+            : "Algılanan kodlayıcı: " + Ffmpeg.EncoderTitle(det);
+    }
+
+    AppSettings ReadFromControls()
+    {
+        var n = _s.Clone();
+        n.AutoRecordEnabled = _chkAuto.Checked;
+        n.IdleSeconds = (int)_numIdle.Value;
+        n.MovementThresholdPx = (int)_numThreshold.Value;
+        n.CountClicks = _chkClicks.Checked;
+        n.CountKeyboard = _chkKeyboard.Checked;
+        n.StartWithWindows = _chkStartup.Checked;
+        n.HotkeysEnabled = _chkHotkeys.Checked;
+        n.ShowNotifications = _chkNotify.Checked;
+        n.CheckUpdates = _chkUpdate.Checked;
+
+        n.Monitor = Val(_cmbMonitor);
+        n.Fps = int.TryParse(Val(_cmbFps), out var fps) ? fps : 15;
+        n.Quality = int.TryParse(Val(_cmbQuality), out var q) ? q : 1;
+        n.ScalePercent = int.TryParse(Val(_cmbScale), out var sc) ? sc : 100;
+        n.DrawCursor = _chkCursor.Checked;
+        n.Encoder = Val(_cmbEncoder);
+        n.AudioDevice = Val(_cmbAudio);
+        n.SegmentMinutes = (int)_numSegment.Value;
+
+        n.OutputFolder = _txtFolder.Text.Trim();
+        n.MinClipSeconds = (int)_numMinClip.Value;
+        n.DeleteAfterDays = (int)_numDays.Value;
+        n.MaxFolderGB = (int)_numMaxGB.Value;
+        n.MinFreeGB = (int)_numMinFree.Value;
+        return n;
+    }
+
+    void SaveAndClose()
+    {
+        var ns = ReadFromControls();
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(ns.OutputFolder)) throw new InvalidOperationException("Klasör boş olamaz.");
+            Directory.CreateDirectory(ns.OutputFolder);
+            var probe = Path.Combine(ns.OutputFolder, ".yazma_testi");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Kayıt klasörü kullanılamıyor:\n" + ex.Message, Paths.AppName,
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        _app.ApplySettings(ns);
+        Close();
+    }
+
+    protected override async void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        try
+        {
+            var ver = await Ffmpeg.VersionAsync();
+            if (!IsDisposed) _lblFfmpeg.Text = "FFmpeg: " + ver;
+
+            var devs = await Ffmpeg.ListAudioDevicesAsync();
+            if (IsDisposed) return;
+            foreach (var d in devs)
+            {
+                if (!_cmbAudio.Items.Cast<Item>().Any(i => i.Value == d))
+                    _cmbAudio.Items.Add(new Item(d, d));
+            }
+            Select(_cmbAudio, _s.AudioDevice);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Ayar penceresi arka plan yüklemesi: " + ex.Message);
+        }
+    }
+}
