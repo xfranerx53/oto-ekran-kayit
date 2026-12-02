@@ -132,6 +132,7 @@ internal sealed class StepRecorder : IDisposable
     {
         if (_thread != null) return;
         _run = true;
+        _ = Task.Run(() => Uia.DescribePoint(0, 0)); // UI Automation ilk çağrıda yavaş açılır; önceden ısıt
         _thread = new Thread(Loop) { IsBackground = true, Name = "AdimKaydi" };
         _thread.Start();
     }
