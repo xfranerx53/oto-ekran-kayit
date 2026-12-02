@@ -118,6 +118,15 @@ internal sealed class SettingsForm : Form
         t.Controls.Add(c, 1, row);
     }
 
+    /// <summary>Satırları üstte topla; kalan boşluğu en alttaki boş satır alsın.</summary>
+    static void Finish(TableLayoutPanel t)
+    {
+        t.RowStyles.Clear();
+        for (int i = 0; i < t.RowCount; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowCount++;
+        t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+    }
+
     static void AddWide(TableLayoutPanel t, Control c)
     {
         c.Margin = new Padding(3, 6, 3, 6);
@@ -187,6 +196,7 @@ internal sealed class SettingsForm : Form
             "Günde en fazla bir kez GitHub'da yeni sürüm olup olmadığına bakar.");
         AddWide(t, _chkUpdate);
 
+        Finish(t);
         page.Controls.Add(t);
         return page;
     }
@@ -240,6 +250,7 @@ internal sealed class SettingsForm : Form
         _numSegment = Num(0, 600, "Uzun kayıtlar bu kadar dakikada bir yeni dosyaya bölünür. 0 = bölme.");
         AddRow(t, "Dosyayı şu kadar dakikada bir böl (0 = bölme):", _numSegment);
 
+        Finish(t);
         page.Controls.Add(t);
         return page;
     }
@@ -249,7 +260,7 @@ internal sealed class SettingsForm : Form
         var page = new TabPage("Depolama");
         var t = NewTable();
 
-        _txtFolder = new TextBox { Width = 330 };
+        _txtFolder = new TextBox { Width = 235 };
         var btnBrowse = new Button { Text = "Gözat…", AutoSize = true };
         btnBrowse.Click += (_, _) =>
         {
@@ -287,6 +298,7 @@ internal sealed class SettingsForm : Form
         };
         AddWide(t, note);
 
+        Finish(t);
         page.Controls.Add(t);
         return page;
     }
@@ -350,6 +362,7 @@ internal sealed class SettingsForm : Form
                    "Kayıt için FFmpeg (GPL) kullanılır: ffmpeg.org",
         });
 
+        Finish(t);
         page.Controls.Add(t);
         return page;
     }
