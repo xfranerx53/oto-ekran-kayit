@@ -126,6 +126,7 @@ jobs:
 
           $t = Start-Process -FilePath "$dir\OtoEkranKayit.exe" -ArgumentList '--selftest', "$PWD\selftest2.txt" -Wait -PassThru
           Get-Content selftest2.txt -Tail 2
+          Select-String -Path selftest2.txt -Pattern '\[HATA' | ForEach-Object { Write-Host $_.Line }
           if ($t.ExitCode -ne 0) { throw 'Kurulu uygulamada kendini-test başarısız' }
 
           # Sessiz kurulum uygulamayı kendiliğinden başlatır (otomatik güncelleme akışı)
