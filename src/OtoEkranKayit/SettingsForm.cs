@@ -260,7 +260,7 @@ internal sealed class SettingsForm : Form
         var page = new TabPage("Depolama");
         var t = NewTable();
 
-        _txtFolder = new TextBox { Width = 235 };
+        _txtFolder = new TextBox { Width = 215 };
         var btnBrowse = new Button { Text = "Gözat…", AutoSize = true };
         btnBrowse.Click += (_, _) =>
         {
