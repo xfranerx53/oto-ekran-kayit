@@ -27,7 +27,8 @@ internal sealed class SettingsForm : Form
     // Öğrenme
     CheckBox _chkLearn = null!, _chkTyping = null!, _chkPrompt = null!, _chkVideos = null!;
     ComboBox _cmbShots = null!;
-    TextBox _txtDelivery = null!;
+    TextBox _txtDelivery = null!, _txtExclude = null!;
+    CheckBox _chkSkipGames = null!;
     NumericUpDown _numKeep = null!;
     Label _lblLearnStats = null!;
 
@@ -308,6 +309,13 @@ internal sealed class SettingsForm : Form
             "Açıksa ham ekran videoları da kopyalanır. Genellikle gerekmez; adım paketi yeterlidir.");
         AddWide(t, _chkVideos);
 
+        _chkSkipGames = Check("Okunamayan tam ekran uygulamaları (oyun) otomatik atla",
+            "Başlık çubuğu olmayan tam ekran bir uygulamada art arda tıklamalar okunamıyorsa (oyun gibi) o uygulama için kayıt durdurulur. AnyDesk, uzak masaüstü ve tarayıcılar asla atlanmaz.");
+        AddWide(t, _chkSkipGames);
+        _txtExclude = new TextBox { Width = 300 };
+        _tip.SetToolTip(_txtExclude, "Öğrenme modunda hiç izlenmeyecek uygulamaların işlem adları, virgülle ayrılmış (ör. RelicCardinal, Wow). İşlem adı Görev Yöneticisi'nde .exe olmadan görünen addır.");
+        AddRow(t, "Hiç izleme (uygulama adları):", _txtExclude);
+
         _numKeep = Num(1, 3650, "Teslim edilmiş adım paketleri bu bilgisayarda en fazla bu kadar gün saklanır.");
         AddRow(t, "Yerelde saklama (gün):", _numKeep);
 
@@ -487,6 +495,8 @@ internal sealed class SettingsForm : Form
         Select(_cmbShots, _s.ShotMode.ToString());
         _txtDelivery.Text = _s.DeliveryFolder;
         _chkVideos.Checked = _s.DeliverVideos;
+        _chkSkipGames.Checked = _s.AutoSkipGames;
+        _txtExclude.Text = string.Join(", ", _s.ExcludedApps ?? new());
         _numKeep.Value = Math.Clamp(_s.StepKeepDays, (int)_numKeep.Minimum, (int)_numKeep.Maximum);
         var (ls, lb) = Packages.LocalStats(_s);
         _lblLearnStats.Text = $"Bu bilgisayarda şu an {ls} adım paketi var, toplam {lb / 1024.0 / 1024.0:0} MB.";
@@ -542,6 +552,8 @@ internal sealed class SettingsForm : Form
         n.ShotMode = int.TryParse(Val(_cmbShots), out var sm) ? sm : 1;
         n.DeliveryFolder = _txtDelivery.Text.Trim();
         n.DeliverVideos = _chkVideos.Checked;
+        n.AutoSkipGames = _chkSkipGames.Checked;
+        n.ExcludedApps = _txtExclude.Text.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(a => a.Trim()).Where(a => a.Length > 0).ToList();
         n.StepKeepDays = (int)_numKeep.Value;
 
         n.Monitor = Val(_cmbMonitor);

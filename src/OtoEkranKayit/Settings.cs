@@ -54,6 +54,10 @@ internal sealed class AppSettings
     public string DeliveryFolder { get; set; } = "";
     public bool DeliverVideos { get; set; } = false;
     public List<string> RecentTasks { get; set; } = new();
+    /// <summary>Öğrenme modunda hiç izlenmeyecek uygulamalar (işlem adı, .exe olmadan). Oyunlar vb.</summary>
+    public List<string> ExcludedApps { get; set; } = new() { "RelicCardinal", "Wow", "WowClassic", "Wow-64" };
+    /// <summary>Okunamayan tam ekran uygulamayı (oyun gibi) otomatik atla.</summary>
+    public bool AutoSkipGames { get; set; } = true;
 
     // --- İç durum ---
     public int SettingsVersion { get; set; } = 0;
@@ -136,6 +140,12 @@ internal sealed class AppSettings
             if (ShotQuality == 55) ShotQuality = 50;
             SettingsVersion = 4;
         }
+        if (SettingsVersion < 5)
+        {
+            // 1.4: hariç tutulan uygulamalar listesi (varsayılan tohum zaten alan başlangıç değeri)
+            ExcludedApps ??= new();
+            SettingsVersion = 5;
+        }
     }
 
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this))!;
@@ -161,6 +171,10 @@ internal sealed class AppSettings
         StepMaxMB = Math.Clamp(StepMaxMB, 100, 1000000);
         DeliveryFolder = (DeliveryFolder ?? "").Trim();
         RecentTasks ??= new();
+        ExcludedApps ??= new();
+        ExcludedApps = ExcludedApps.Select(a => (a ?? "").Trim()).Where(a => a.Length > 0)
+            .Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (string.IsNullOrWhiteSpace(OutputFolder)) OutputFolder = Paths.DefaultOutputFolder;
         Monitor ??= "";
         AudioDevice ??= "";

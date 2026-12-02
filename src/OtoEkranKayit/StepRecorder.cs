@@ -23,6 +23,8 @@ internal sealed class StepEvent
     public string? Text { get; set; }
     public string? Shot { get; set; }
     public UiaInfo? Element { get; set; }
+    /// <summary>Aynı noktaya art arda yapılan ek tıklama sayısı (birleştirilmiş).</summary>
+    public int? Repeat { get; set; }
 }
 
 /// <summary>Kapanmış bir adım-kaydı oturumunun özeti (oturum.json).</summary>
@@ -66,6 +68,7 @@ internal sealed class StepRecorder : IDisposable
         public string? SavedRel;
         public int Counter;
         public int ShotCount;
+        public int CollapsedClicks;
         public bool Dirty;
         public DateTime LastWrite = DateTime.UtcNow;
         public readonly List<StepEvent> Events = new();
@@ -113,6 +116,16 @@ internal sealed class StepRecorder : IDisposable
     DateTime _nextSessionTry = DateTime.MinValue;
     int _uiaPending;
     bool _capLogged;
+    bool _curFull;
+    DateTime _lastClickEvAt = DateTime.MinValue;
+    readonly HashSet<string> _autoIgnored = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, int> _unreadStreak = new(StringComparer.OrdinalIgnoreCase);
+    // Uzaktan masaüstü / tarayıcı: tam ekran ve okunamaz olması normal, asla otomatik atlanmaz.
+    static readonly HashSet<string> NeverSkip = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "anydesk", "mstsc", "teamviewer", "teamviewer_desktop", "rustdesk", "vmconnect", "vmware", "vmplayer",
+        "msra", "parsecd", "cmrcviewer", "chrome", "msedge", "firefox", "opera", "brave", "vivaldi",
+    };
     readonly Dictionary<uint, string> _procNames = new();
 
     /// <summary>Yeni oturum açıldığında (herhangi bir iş parçacığında) tetiklenir.</summary>
@@ -187,6 +200,8 @@ internal sealed class StepRecorder : IDisposable
         string title = own ? "" : GetTitle(fg);
         string proc = own ? "" : ProcName(pid);
 
+        bool full = !own && IsBorderlessFullscreen(fg);
+        lock (_gate) _curFull = full;
         TrackWindow(now, title, proc, own);
         ScanMouse(own);
         ScanKeys(own, tid);
@@ -206,6 +221,55 @@ internal sealed class StepRecorder : IDisposable
         }
         if (close) CloseSession();
         else if (flush) FlushFiles(false);
+    }
+
+    /// <summary>Başlık çubuğu olmayan ve bir monitörü tamamen kaplayan pencere (oyun / tam ekran).</summary>
+    static bool IsBorderlessFullscreen(IntPtr h)
+    {
+        try
+        {
+            if (h == IntPtr.Zero) return false;
+            if ((Native.GetWindowLong(h, Native.GWL_STYLE) & Native.WS_CAPTION) == Native.WS_CAPTION) return false;
+            if (!Native.GetWindowRect(h, out var r)) return false;
+            var b = Screen.FromHandle(h).Bounds;
+            return r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
+        }
+        catch { return false; }
+    }
+
+    bool IgnoredLocked(string proc)
+    {
+        if (string.IsNullOrEmpty(proc)) return false;
+        if (_autoIgnored.Contains(proc)) return true;
+        var ex = _s.ExcludedApps;
+        if (ex == null) return false;
+        foreach (var a in ex)
+            if (string.Equals(a, proc, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    static bool Unreadable(UiaInfo? u) =>
+        u == null || (string.IsNullOrEmpty(u.Name) && string.IsNullOrEmpty(u.AutoId) &&
+                      (u.Type is null or "Pane" or "Window" or "Custom" or "Document" or "Group"));
+
+    /// <summary>Okunamayan tam ekran uygulamada art arda tıklama sayılırsa uygulama atlanır (oyun gürültüsü).</summary>
+    void NoteReadability(string proc, bool full, UiaInfo? info)
+    {
+        // _gate kilidi altında çağrılır
+        if (!_s.AutoSkipGames || string.IsNullOrEmpty(proc) || NeverSkip.Contains(proc) || _autoIgnored.Contains(proc)) return;
+        if (!full || !Unreadable(info)) { _unreadStreak[proc] = 0; return; }
+        _unreadStreak.TryGetValue(proc, out int n);
+        _unreadStreak[proc] = ++n;
+        if (n < 6) return;
+        _autoIgnored.Add(proc);
+        _unreadStreak[proc] = 0;
+        Log.Info($"Okunamayan tam ekran uygulama atlandı (oyun olabilir): {proc}");
+        if (_cur != null)
+        {
+            var ev = NewEvent("skip");
+            ev.Proc = proc;
+            ev.Win = _curTitle;
+        }
     }
 
     string GetTitle(IntPtr h)
@@ -250,6 +314,7 @@ internal sealed class StepRecorder : IDisposable
             _emittedTitle = title;
             _emittedProc = proc;
             if (_cur == null || (title.Length == 0 && proc.Length == 0)) return;
+            if (IgnoredLocked(proc)) return;
 
             FlushTypedLocked();
             var ev = NewEvent("window");
@@ -284,10 +349,30 @@ internal sealed class StepRecorder : IDisposable
     internal void OnClick(int x, int y, string btn)
     {
         StepEvent ev;
+        string clickProc;
+        bool clickFull;
         lock (_gate)
         {
             var now = DateTime.Now;
+            if (IgnoredLocked(_curProc)) return;
             if (!EnsureSession(now)) return;
+
+            // Aynı noktaya art arda hızlı tıklama (oyun, tekrar eden tıklama): yeni olay açma, sayacı artır
+            var last = _cur!.Events.Count > 0 ? _cur.Events[^1] : null;
+            if (last != null && (last.Type == "click" || last.Type == "dblclick") && last.Button == btn
+                && last.X.HasValue && last.Y.HasValue
+                && Math.Abs(x - last.X.Value) <= 6 && Math.Abs(y - last.Y.Value) <= 6
+                && (now - _lastClickEvAt).TotalMilliseconds <= 1500
+                && (last.Type == "dblclick" || (last.Repeat ?? 0) > 0
+                    || (now - _lastClickEvAt).TotalMilliseconds > Native.GetDoubleClickTime()))
+            {
+                last.Repeat = (last.Repeat ?? 0) + 1;
+                _lastClickEvAt = now;
+                _cur.LastEvent = now;
+                _cur.Dirty = true;
+                _cur.CollapsedClicks++;
+                return;
+            }
             FlushTypedLocked();
 
             bool dbl = btn == _lastClickBtn
@@ -304,9 +389,12 @@ internal sealed class StepRecorder : IDisposable
             ev.Y = y;
             ev.Win = _curTitle;
             ev.Proc = _curProc;
+            _lastClickEvAt = now;
             if (!dbl) AttachShot(ev, x, y, 0, ShotKind.Click);
             _burstChecked = false;
             _uiaPending++;
+            clickProc = _curProc;
+            clickFull = _curFull;
         }
 
         _ = Uia.DescribePointAsync(x, y).ContinueWith(t =>
@@ -319,6 +407,7 @@ internal sealed class StepRecorder : IDisposable
                     ev.Element = t.Result;
                     if (_cur != null) _cur.Dirty = true;
                 }
+                NoteReadability(clickProc, clickFull, t.IsCompletedSuccessfully ? t.Result : null);
             }
         });
     }
@@ -372,6 +461,7 @@ internal sealed class StepRecorder : IDisposable
         lock (_gate)
         {
             var now = DateTime.Now;
+            if (IgnoredLocked(_curProc)) return;
             if (!EnsureSession(now)) return;
             _lastKey = now;
             _cur!.LastEvent = now;
@@ -857,7 +947,9 @@ internal sealed class StepRecorder : IDisposable
         {
             case "click":
             case "dblclick":
-                return $"{(e.Type == "dblclick" ? "ÇİFT TIK" : "TIK")} ({e.Button}) x={e.X}, y={e.Y}{w}{ElementText(e.Element)}{shot}";
+                return $"{(e.Type == "dblclick" ? "ÇİFT TIK" : "TIK")} ({e.Button}) x={e.X}, y={e.Y}{(e.Repeat > 0 ? $" ×{e.Repeat + 1}" : "")}{w}{ElementText(e.Element)}{shot}";
+            case "skip":
+                return $"**ATLANDI:** \"{Clean(e.Win)}\" ({e.Proc}) tam ekran ve ekran okunamıyor (oyun olabilir); bu uygulama için tık/yazı/görüntü kaydı durduruldu.";
             case "type":
                 return $"YAZILDI: `{Clean(e.Text)}`{w}{shot}";
             case "window":
@@ -959,7 +1051,7 @@ internal sealed class StepRecorder : IDisposable
         List<StepEvent> snap;
         lock (_gate) snap = s.Events.ToList();
 
-        int clicks = snap.Count(e => e.Type is "click" or "dblclick");
+        int clicks = snap.Where(e => e.Type is "click" or "dblclick").Sum(e => 1 + (e.Repeat ?? 0));
         int typings = snap.Count(e => e.Type == "type");
         int notes = snap.Count(e => e.Type == "note");
         if (clicks + typings + notes == 0)
@@ -994,8 +1086,17 @@ internal sealed class StepRecorder : IDisposable
             string target = Path.Combine(Path.GetDirectoryName(folder)!, $"{s.Id}_{suffix}");
             if (!Directory.Exists(target))
             {
-                Directory.Move(folder, target);
-                folder = target;
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        Directory.Move(folder, target);
+                        folder = target;
+                        break;
+                    }
+                    catch (IOException) when (attempt < 4) { Thread.Sleep(500); }
+                    catch (UnauthorizedAccessException) when (attempt < 4) { Thread.Sleep(500); }
+                }
             }
         }
         catch (Exception ex)

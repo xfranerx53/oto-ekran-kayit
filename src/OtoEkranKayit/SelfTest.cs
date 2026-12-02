@@ -129,6 +129,15 @@ internal static class SelfTest
             rec.TestFlushTyped();
             rec.AddNote("Bu bir deneme notudur");
             Thread.Sleep(1200);
+            // Aynı noktaya art arda tıklama tek olayda birleşmeli
+            for (int i = 0; i < 6; i++) { rec.OnClick(400, 300, "sol"); Thread.Sleep(80); }
+            // Hariç tutulan uygulama (oyun) hiç kaydedilmemeli
+            rec.TestSetContext("Oyun penceresi", "RelicCardinal");
+            rec.OnClick(50, 50, "sol");
+            rec.AddToken("w");
+            rec.TestFlushTyped();
+            rec.TestSetContext("Deneme Penceresi - Mikro", "deneme");
+            Thread.Sleep(300);
             rec.CloseSession();
         }
 
@@ -144,6 +153,8 @@ internal static class SelfTest
         check("[adım] tıklama kaydı var", text.Contains("TIK (sol)"));
         check("[adım] yazılan metin doğru (Ab[Tab]1)", text.Contains("Ab[Tab]1"), text.Contains("YAZILDI") ? "" : "YAZILDI satırı yok");
         check("[adım] not kaydı var", text.Contains("Bu bir deneme notudur"));
+        check("[adım] art arda tıklamalar tek olayda birleşti (×N)", text.Contains(" ×"));
+        check("[adım] hariç tutulan uygulama kaydedilmedi", !text.Contains("RelicCardinal") && !text.Contains("x=50, y=50"));
         check("[adım] oturum.json yazıldı", File.Exists(Path.Combine(sessDir, "oturum.json")));
 
         var shots = Directory.Exists(Path.Combine(sessDir, "shots")) ? Directory.GetFiles(Path.Combine(sessDir, "shots"), "*.jpg") : Array.Empty<string>();

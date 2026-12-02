@@ -98,6 +98,7 @@ Ayarlar `%APPDATA%\OtoEkranKayit\settings.json` dosyasında, günlükler `%APPDA
 
 - **Kayıt başlamıyor**: Tepsi ikonu "otomatik kayıt kapalı" (üstü çizili) olabilir. Menüden açın.
 - **Kayıt dosyası çıkmıyor / hata balonu**: Ayarlar → Hakkında → *Günlük klasörünü aç* ile en son günlük dosyasına bakın ve bana gönderin.
+- **Oyun / iş dışı uygulama kaydı doldurdu**: Öğrenme modu başlık çubuğu olmayan, okunamayan tam ekran uygulamaları (oyun) otomatik atlar (oturumda `ATLANDI` satırı görünür). Ayarlar → Öğrenme → "Hiç izleme" kutusuna uygulama adlarını (ör. `RelicCardinal, Wow`) yazarak baştan hariç tutabilirsiniz. AnyDesk, uzak masaüstü ve tarayıcılar asla atlanmaz. Aynı noktaya art arda tıklamalar `×N` olarak tek satırda birleşir.
 - **Ekran görüntüsü siyah**: Korumalı içerikler (Netflix gibi) ve Windows'un yönetici onay (UAC) ekranı kayda girmez.
 - **Mikrofon seçince kayıt açılmıyor**: Mikrofonu "Kapalı" yapın; uygulama bu durumda oturum boyunca sesi otomatik kapatır.
 - **Disk doluyor**: Depolama sekmesinden *eski kayıtları sil* veya *klasör üst sınırı* ayarlayın; kaliteyi/FPS'i/çözünürlüğü düşürün.
