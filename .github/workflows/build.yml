@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Yayınlanacak sürüm, örn. 1.0.1 (boş bırakılırsa yalnızca derlenir)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -23,10 +28,15 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v') } else { $v = '1.0.0' }
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Sürüm etiketi X.Y.Z biçiminde olmalı: $v" }
+          $rel = '${{ github.event.inputs.release_version }}'
+          $release = 'false'
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v'); $release = 'true' }
+          elseif ($rel) { $v = $rel.TrimStart('v'); $release = 'true' }
+          else { $v = '1.0.0' }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Sürüm X.Y.Z biçiminde olmalı: $v" }
           "version=$v" >> $env:GITHUB_OUTPUT
-          Write-Host "Sürüm: $v"
+          "release=$release" >> $env:GITHUB_OUTPUT
+          Write-Host "Sürüm: $v  Yayınlanacak mı: $release"
 
       - name: Uygulamayı derle (self-contained, win-x64)
         run: dotnet publish src/OtoEkranKayit/OtoEkranKayit.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ steps.ver.outputs.version }} -o publish
@@ -135,10 +145,11 @@ jobs:
           retention-days: 30
 
       - name: GitHub Release yayınla
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.ver.outputs.release == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $notes = "OtoEkranKayıt $env:GITHUB_REF_NAME`n`nKurulum için aşağıdaki **OtoEkranKayit-Setup.exe** dosyasını indirip çalıştırın. Ayrıntılar README dosyasında."
-          gh release create $env:GITHUB_REF_NAME dist/OtoEkranKayit-Setup.exe --title "OtoEkranKayıt $env:GITHUB_REF_NAME" --notes $notes --verify-tag
+          $tag = "v${{ steps.ver.outputs.version }}"
+          $notes = "OtoEkranKayıt $tag`n`nKurulum için aşağıdaki **OtoEkranKayit-Setup.exe** dosyasını indirip çalıştırın. Ayrıntılar README dosyasında."
+          gh release create $tag dist/OtoEkranKayit-Setup.exe --target $env:GITHUB_SHA --title "OtoEkranKayıt $tag" --notes $notes
