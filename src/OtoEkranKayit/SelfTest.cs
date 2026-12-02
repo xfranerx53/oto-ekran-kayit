@@ -152,6 +152,20 @@ internal static class SelfTest
         string jl = File.Exists(Path.Combine(sessDir, "adimlar.jsonl")) ? File.ReadAllText(Path.Combine(sessDir, "adimlar.jsonl")) : "";
         line($"[BİLGİ] [adım] tıklanan noktada UI Automation öğesi okundu mu: {(jl.Contains("\"Element\"") ? "evet" : "hayır (CI masaüstünde olağan)")}");
 
+        // UI Automation: ekranın alt-ortasındaki (görev çubuğu) noktayı oku (bilgi amaçlı)
+        try
+        {
+            var sb0 = Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1280, 720);
+            var diag = Uia.DescribePointDiag(sb0.Width / 2, sb0.Height - 8);
+            line(diag.Info != null
+                ? $"[BİLGİ] [ekran okuma] nokta okuma: tür={diag.Info.Type} ad=\"{diag.Info.Name}\" sınıf={diag.Info.Class} yol={diag.Info.Path}"
+                : $"[BİLGİ] [ekran okuma] nokta okunamadı: {diag.Error}");
+        }
+        catch (Exception ex)
+        {
+            line("[BİLGİ] [ekran okuma] nokta okuma istisna: " + ex.Message);
+        }
+
         // UI Automation ağaç dökümü (görev çubuğu üzerinde; bilgi amaçlı)
         try
         {

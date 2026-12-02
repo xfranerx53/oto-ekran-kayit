@@ -73,6 +73,23 @@ internal static class Uia
         }
     }
 
+    /// <summary>Kendini-test için: hata olursa istisna metnini de döndürür.</summary>
+    internal static (UiaInfo? Info, string? Error) DescribePointDiag(int x, int y)
+    {
+        try
+        {
+            var el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+            if (el == null) return (null, "FromPoint null döndürdü");
+            var info = Make(el, true);
+            info.Path = AncestorPath(el);
+            return (info, null);
+        }
+        catch (Exception ex)
+        {
+            return (null, ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
     static UiaInfo Make(AutomationElement el, bool withValue)
     {
         var i = new UiaInfo();
