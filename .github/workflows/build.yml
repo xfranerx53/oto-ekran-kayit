@@ -71,6 +71,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Ekran görüntülerini ui-shots dalına yükle
+        if: always() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path uishots)) { Write-Host 'görüntü yok'; exit 0 }
+          git config user.name 'github-actions'
+          git config user.email 'actions@github.com'
+          git checkout --orphan ui-shots
+          git reset -q
+          git add -f uishots/*.png
+          git commit -q -m "UI ekran görüntüleri ($env:GITHUB_SHA)"
+          git push --force origin ui-shots
+          git checkout -f main 2>$null
+
       - name: Inno Setup kur
         shell: pwsh
         run: |
