@@ -52,10 +52,10 @@ internal sealed class TrayApp : ApplicationContext
         Log.CleanOld();
         _s = AppSettings.Load();
         Log.Info($"OtoEkranKayıt {Paths.Version} başlatıldı. Sessiz başlangıç={silentStart}");
-        if (Packages.TryAutoDrive(_s)) _s.Save();
 
         Ffmpeg.EnsureDpiAware();
         Recorder.KillOrphans();
+        if (Packages.TryAutoDrive(_s)) _s.Save();
 
         bool firstRun = !_s.FirstRunDone;
         if (firstRun)

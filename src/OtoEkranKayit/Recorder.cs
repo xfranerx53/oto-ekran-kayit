@@ -197,10 +197,13 @@ internal sealed class Recorder
     {
         try
         {
+            // Yetim = bu uygulama başlamadan önce kalmış işlem. Sonradan başlayanlara (örn. kendini-test) dokunulmaz.
+            var me = Process.GetCurrentProcess().StartTime;
             foreach (var p in Process.GetProcessesByName("ffmpeg"))
             {
                 try
                 {
+                    if (p.StartTime >= me) continue;
                     var path = p.MainModule?.FileName;
                     if (path != null && string.Equals(path, Paths.Ffmpeg, StringComparison.OrdinalIgnoreCase))
                     {
