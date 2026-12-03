@@ -52,6 +52,7 @@ internal sealed class TrayApp : ApplicationContext
         Log.CleanOld();
         _s = AppSettings.Load();
         Log.Info($"OtoEkranKayıt {Paths.Version} başlatıldı. Sessiz başlangıç={silentStart}");
+        if (Packages.TryAutoDrive(_s)) _s.Save();
 
         Ffmpeg.EnsureDpiAware();
         Recorder.KillOrphans();
@@ -108,6 +109,8 @@ internal sealed class TrayApp : ApplicationContext
             Balloon(Paths.AppName,
                 "Çalışıyor. Fare hareket edince kayıt otomatik başlar. Ayarlar için tepsi ikonuna çift tıklayın.",
                 ToolTipIcon.Info, true);
+            // Elle kurulumda ayarlar açılır: bilgisayara bir etiket verilir (hangi bilgisayardan geldiği anlaşılsın)
+            if (!silentStart) _sync.Post(_ => ShowSettings(), null);
         }
         if (!silentStart || firstRun) ShowSettings();
     }
@@ -693,6 +696,7 @@ internal sealed class TrayApp : ApplicationContext
 
     void RunHousekeeping()
     {
+        if (Packages.TryAutoDrive(_s)) _s.Save();
         var cfg = _s.Clone();
         Task.Run(() => StorageManager.Cleanup(cfg));
         DeliverInBackground();

@@ -74,6 +74,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 
 | Sekme | Ayar | Açıklama |
 |---|---|---|
+| Genel | Bilgisayar etiketi | Bu bilgisayara verilen ad (örn. Genel Muhasebeci); teslim klasörü adında ve paket başlıklarında görünür, kayıtlar karışmaz (v1.6) |
 | Genel | Otomatik kayıt | Fare hareketiyle kaydı aç/kapat |
 | Genel | Hareketsiz kalınca bitir (sn) | Varsayılan 60 |
 | Genel | Hareket hassasiyeti (piksel) | Varsayılan 5; küçük değer daha hassas |
@@ -85,7 +86,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 | Kayıt | Mikrofon | Varsayılan kapalı |
 | Kayıt | Dosya bölme | Varsayılan 30 dk'da bir yeni dosya (0 = bölme) |
 | Öğrenme | Adım kaydı, yazılanları kaydet, görev adı sor | Adım kaydı ve yazılanları kaydet açık; görev adı sorusu kapalı (v1.5) |
-| Öğrenme | Teslim klasörü | Adım paketlerinin kopyalanacağı klasör (boşsa yalnızca bu bilgisayarda kalır) |
+| Öğrenme | Teslim klasörü | Adım paketlerinin kopyalanacağı klasör. Boşsa ve Google Drive masaüstü uygulaması kuruluysa Drive'ım\OtoEkranKayit-Teslim kendiliğinden kullanılır (v1.6; "Drive'ı bul" düğmesi veya ayarı kapatma seçeneği var). Paketler `Etiket (BİLGİSAYAR-ADI)` alt klasörüne, bilgisayarın son durumu `durum.json` dosyasına yazılır |
 | Öğrenme | Videoları da teslim et, yerelde saklama süresi | Varsayılan kapalı, 30 gün |
 | Öğrenme | Ekran okuma testi | Öndeki programın öğe adlarını okuyup rapor yazar |
 | Depolama | Kayıt klasörü | Varsayılan `Videolar\OtoEkranKayit` |

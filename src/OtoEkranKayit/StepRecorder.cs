@@ -31,6 +31,7 @@ internal sealed class StepEvent
 internal sealed class SessionInfo
 {
     public string Machine { get; set; } = "";
+    public string Label { get; set; } = "";
     public string User { get; set; } = "";
     public string Date { get; set; } = "";
     public string Id { get; set; } = "";
@@ -969,7 +970,7 @@ internal sealed class StepRecorder : IDisposable
         string task = string.IsNullOrEmpty(s.Task) ? "Genel (görev adı verilmedi)" : s.Task;
         sb.AppendLine($"# Adım kaydı — {task}");
         sb.AppendLine();
-        sb.AppendLine($"- Bilgisayar: {Environment.MachineName} · Windows kullanıcısı: {Environment.UserName}");
+        sb.AppendLine($"- Bilgisayar: {Paths.PcDisplayName(_s)} · Windows kullanıcısı: {Environment.UserName}");
         sb.AppendLine($"- Başlangıç: {s.Start:yyyy-MM-dd HH:mm:ss}" +
                       (final ? $" · Bitiş: {s.LastEvent:HH:mm:ss}" : " · (oturum sürüyor, dosya henüz tamamlanmadı)"));
         try
@@ -1065,6 +1066,7 @@ internal sealed class StepRecorder : IDisposable
         var info = new SessionInfo
         {
             Machine = Environment.MachineName,
+            Label = _s.PcLabel ?? "",
             User = Environment.UserName,
             Date = s.Date,
             Id = s.Id,

@@ -21,9 +21,23 @@ internal static class Packages
     };
 
     public static string MachineDir(AppSettings s) =>
-        Path.Combine(s.DeliveryFolder, Paths.SafeName(Environment.MachineName, 60));
+        Path.Combine(s.DeliveryFolder, Paths.PcFolderName(s));
 
     public static bool DeliveryConfigured(AppSettings s) => !string.IsNullOrWhiteSpace(s.DeliveryFolder);
+
+    /// <summary>
+    /// Teslim klasörü boşsa ve Google Drive bulunduysa Drive içindeki teslim klasörünü ayara yazar.
+    /// Değişiklik olduysa true döner (çağıran kaydeder).
+    /// </summary>
+    public static bool TryAutoDrive(AppSettings s)
+    {
+        if (!s.DeliveryAutoDrive || DeliveryConfigured(s)) return false;
+        var p = Paths.DriveDeliveryPath();
+        if (p == null) return false;
+        s.DeliveryFolder = p;
+        Log.Info("Google Drive bulundu, teslim klasörü ayarlandı: " + p);
+        return true;
+    }
 
     /// <summary>Kapanmış oturumları, videoları teslim eder; envanteri günceller. Hatalar günlüğe yazılır.</summary>
     public static void Run(AppSettings s)
@@ -39,6 +53,7 @@ internal static class Packages
                     int n = DeliverPending(s);
                     if (s.DeliverVideos) DeliverVideos(s);
                     if (n > 0 || !File.Exists(Path.Combine(MachineDir(s), "envanter.md"))) WriteInventory(s);
+                    WriteStatus(s, n > 0);
                 }
                 CleanupOld(s);
                 EnforceSizeCap(s);
@@ -167,7 +182,7 @@ internal static class Packages
     {
         var all = ReadDelivered(s);
         var sb = new StringBuilder();
-        sb.AppendLine($"# Envanter — {Environment.MachineName}");
+        sb.AppendLine($"# Envanter — {Paths.PcDisplayName(s)}");
         sb.AppendLine();
         sb.AppendLine($"Güncelleme: {DateTime.Now:yyyy-MM-dd HH:mm:ss} · Uygulama sürümü: {Paths.Version}");
         sb.AppendLine();
@@ -210,6 +225,38 @@ internal static class Packages
         File.WriteAllText(Path.Combine(dir, "envanter.json"), JsonSerializer.Serialize(all, JsonIndented), new UTF8Encoding(false));
     }
 
+    /// <summary>
+    /// Bu bilgisayarın son durumunu (etiket, sürüm, son güncelleme, ayarlar) durum.json'a yazar; böylece hangi
+    /// bilgisayarın yaşadığı ve doğru ayarda olduğu teslim klasöründen görülür. Gereksiz eşitleme olmasın diye
+    /// yeni teslim yoksa en çok saatte bir yazılır.
+    /// </summary>
+    static void WriteStatus(AppSettings s, bool force)
+    {
+        try
+        {
+            var file = Path.Combine(MachineDir(s), "durum.json");
+            if (!force && File.Exists(file) && (DateTime.Now - File.GetLastWriteTime(file)).TotalMinutes < 60) return;
+            var st = new
+            {
+                Etiket = s.PcLabel,
+                Bilgisayar = Environment.MachineName,
+                Kullanici = Environment.UserName,
+                Surum = Paths.Version,
+                Guncelleme = DateTime.Now.ToString("s"),
+                OtomatikKayit = s.AutoRecordEnabled,
+                AdimKaydi = s.LearningEnabled,
+                HareketsizSaniye = s.IdleSeconds,
+                VideoTeslimi = s.DeliverVideos,
+                YereldekiOturum = LocalStats(s).Sessions,
+            };
+            File.WriteAllText(file, JsonSerializer.Serialize(st, JsonIndented), new UTF8Encoding(false));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Durum dosyası yazılamadı: " + ex.Message);
+        }
+    }
+
     static void WriteReadme(AppSettings s)
     {
         var path = Path.Combine(MachineDir(s), "OKU-BENI.md");
@@ -220,6 +267,8 @@ internal static class Packages
         bilgisayar tarafından adım adım yazıya ve ekran görüntülerine dökülmüştür; amaç Claude'un aynı işi
         aynı şekilde yapmayı öğrenmesidir.
 
+        - Klasör adı `Etiket (BİLGİSAYAR-ADI)` biçimindedir: hangi bilgisayardan geldiğini gösterir
+        - `durum.json` — bu bilgisayarın son durumu (etiket, uygulama sürümü, son güncelleme, ayarlar)
         - `envanter.md` — hangi gün hangi görev kaç olayla kaydedilmiş (önce buraya bakın)
         - `<gün>/<saat>_<görev>/adimlar.md` — olayların zaman sıralı listesi (TIK, YAZILDI, PENCERE, NOT, GÖREV)
         - `.../shots/NNNN.jpg` — aynı numaralı olayın ekran görüntüsü (tıklamada kırmızı halka = tıklanan yer)

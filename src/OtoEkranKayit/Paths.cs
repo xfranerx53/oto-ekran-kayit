@@ -36,6 +36,78 @@ internal static class Paths
         return r;
     }
 
+    /// <summary>Teslim klasöründeki bu bilgisayarın klasör adı: "Etiket (BİLGİSAYAR-ADI)"; etiket yoksa yalnızca bilgisayar adı.</summary>
+    public static string PcFolderName(AppSettings s)
+    {
+        string machine = SafeName(Environment.MachineName, 40);
+        string label = SafeName(s.PcLabel, 30);
+        return label.Length == 0 ? machine : $"{label} ({machine})";
+    }
+
+    /// <summary>Başlıklarda gösterilen ad: "Etiket (BİLGİSAYAR-ADI)" veya yalnızca bilgisayar adı.</summary>
+    public static string PcDisplayName(AppSettings s) =>
+        string.IsNullOrWhiteSpace(s.PcLabel) ? Environment.MachineName : $"{s.PcLabel.Trim()} ({Environment.MachineName})";
+
+    public const string DriveDeliveryFolderName = "OtoEkranKayit-Teslim";
+
+    /// <summary>
+    /// Google Drive masaüstü uygulamasının eşitlediği "Drive'ım" klasörünü bulur (yoksa null).
+    /// Hem akış (G: gibi sürücü harfi) hem eşleme (kullanıcı klasörü) kipine bakar.
+    /// </summary>
+    public static string? FindGoogleDrive()
+    {
+        try
+        {
+            string[] names = { "My Drive", "Drive'ım", "Drive\u2019ım" };
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var n in names.Append("Google Drive"))
+            {
+                try
+                {
+                    var p = Path.Combine(home, n);
+                    if (Directory.Exists(p)) return p;
+                }
+                catch { }
+            }
+
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) continue;
+                    if (!d.IsReady) continue;
+                    string root = d.RootDirectory.FullName;
+                    foreach (var n in names)
+                    {
+                        var p = Path.Combine(root, n);
+                        if (Directory.Exists(p)) return p;
+                    }
+                    // Dile göre değişen "Drive'ım" adı: sürücü etiketi "Google Drive" ise kökteki ilk gerçek klasör
+                    if ((d.VolumeLabel ?? "").Contains("Google Drive", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var dir = Directory.GetDirectories(root)
+                            .Where(x => { var b = Path.GetFileName(x); return !b.StartsWith('.') && !b.StartsWith('$'); })
+                            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+                        if (dir != null) return dir;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Google Drive aranırken hata: " + ex.Message);
+        }
+        return null;
+    }
+
+    /// <summary>Drive bulunduysa teslim için önerilen klasör (Drive'ım\OtoEkranKayit-Teslim), yoksa null.</summary>
+    public static string? DriveDeliveryPath()
+    {
+        var d = FindGoogleDrive();
+        return d == null ? null : Path.Combine(d, DriveDeliveryFolderName);
+    }
+
     public static string Version
     {
         get

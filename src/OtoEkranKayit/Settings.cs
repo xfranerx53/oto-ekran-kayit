@@ -5,6 +5,8 @@ namespace OtoEkranKayit;
 internal sealed class AppSettings
 {
     // --- Genel ---
+    /// <summary>Bu bilgisayarın okunaklı adı (örn. "Genel Muhasebeci"). Teslim klasörü adında ve paket başlıklarında görünür.</summary>
+    public string PcLabel { get; set; } = "";
     public bool AutoRecordEnabled { get; set; } = true;
     public int IdleSeconds { get; set; } = 60;
     public int MovementThresholdPx { get; set; } = 5;
@@ -53,6 +55,8 @@ internal sealed class AppSettings
     /// <summary>Teslim klasörü (ör. Google Drive'da eşitlenen klasör). Boşsa yalnızca yerelde tutulur.</summary>
     public string DeliveryFolder { get; set; } = "";
     public bool DeliverVideos { get; set; } = false;
+    /// <summary>Teslim klasörü boşsa ve Google Drive masaüstü uygulaması bulunursa Drive içindeki "OtoEkranKayit-Teslim" klasörü kendiliğinden kullanılır.</summary>
+    public bool DeliveryAutoDrive { get; set; } = true;
     public List<string> RecentTasks { get; set; } = new();
     /// <summary>Öğrenme modunda hiç izlenmeyecek uygulamalar (işlem adı, .exe olmadan). Oyunlar vb.</summary>
     public List<string> ExcludedApps { get; set; } = new() { "RelicCardinal", "Wow", "WowClassic", "Wow-64" };
@@ -178,6 +182,8 @@ internal sealed class AppSettings
         StepKeepDays = Math.Clamp(StepKeepDays, 1, 3650);
         StepMaxMB = Math.Clamp(StepMaxMB, 100, 1000000);
         DeliveryFolder = (DeliveryFolder ?? "").Trim();
+        PcLabel = new string((PcLabel ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (PcLabel.Length > 40) PcLabel = PcLabel[..40].TrimEnd();
         RecentTasks ??= new();
         ExcludedApps ??= new();
         ExcludedApps = ExcludedApps.Select(a => (a ?? "").Trim()).Where(a => a.Length > 0)

@@ -25,6 +25,8 @@ internal sealed class SettingsForm : Form
     NumericUpDown _numSegment = null!;
 
     // Öğrenme
+    TextBox _txtLabel = null!;
+    CheckBox _chkAutoDrive = null!;
     CheckBox _chkLearn = null!, _chkTyping = null!, _chkPrompt = null!, _chkVideos = null!;
     ComboBox _cmbShots = null!;
     TextBox _txtDelivery = null!, _txtExclude = null!;
@@ -84,7 +86,7 @@ internal sealed class SettingsForm : Form
             if (MessageBox.Show("Tüm ayarlar varsayılan değerlere döndürülsün mü? (Kaydet'e basana kadar uygulanmaz)",
                     Paths.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
-                var d = new AppSettings { DetectedEncoder = _s.DetectedEncoder };
+                var d = new AppSettings { DetectedEncoder = _s.DetectedEncoder, PcLabel = _s.PcLabel };
                 _s = d;
                 LoadToControls();
             }
@@ -97,6 +99,7 @@ internal sealed class SettingsForm : Form
         CancelButton = btnCancel;
 
         LoadToControls();
+        Shown += (_, _) => { if (string.IsNullOrWhiteSpace(_txtLabel.Text)) _txtLabel.Focus(); };
     }
 
     // ------------------------------------------------------------------
@@ -170,6 +173,10 @@ internal sealed class SettingsForm : Form
     {
         var page = new TabPage("Genel");
         var t = NewTable();
+
+        _txtLabel = new TextBox { Width = 300, MaxLength = 40 };
+        _tip.SetToolTip(_txtLabel, "Bu bilgisayara verdiğiniz ad (örn. Genel Muhasebeci, Yeni Muhasebeci). Teslim klasörü adında ve paket başlıklarında görünür; birden fazla bilgisayarda kayıtların karışmaması için her bilgisayara farklı bir ad verin.");
+        AddRow(t, "Bu bilgisayarın adı (etiket):", _txtLabel);
 
         _chkAuto = Check("Fare hareket edince otomatik kayıt başlat",
             "Kapalıysa uygulama kendiliğinden kayda başlamaz; yalnızca elle (menü veya Ctrl+Alt+R) kayıt alırsınız.");
@@ -290,7 +297,7 @@ internal sealed class SettingsForm : Form
         _tip.SetToolTip(_cmbShots, "Akıllı: yalnızca yeni pencere/ekran durumunda, yazı bitince ve notlarda görüntü alır; değişmeyen ekranı tekrar kaydetmez.");
         AddRow(t, "Ekran görüntüsü:", _cmbShots);
 
-        _txtDelivery = new TextBox { Width = 215 };
+        _txtDelivery = new TextBox { Width = 190 };
         _tip.SetToolTip(_txtDelivery, "Adım paketleri bu klasöre kopyalanır. Google Drive masaüstü uygulamasının eşitlediği bir klasör seçerseniz Claude oradan okur. Boş = yalnızca bu bilgisayarda kalır.");
         var btnBrowse = new Button { Text = "Gözat…", AutoSize = true };
         btnBrowse.Click += (_, _) =>
@@ -299,11 +306,26 @@ internal sealed class SettingsForm : Form
             if (Directory.Exists(_txtDelivery.Text)) dlg.InitialDirectory = _txtDelivery.Text;
             if (dlg.ShowDialog(this) == DialogResult.OK) _txtDelivery.Text = dlg.SelectedPath;
         };
+        var btnDrive = new Button { Text = "Drive'ı bul", AutoSize = true };
+        _tip.SetToolTip(btnDrive, "Bu bilgisayarda Google Drive masaüstü uygulaması kuruluysa Drive'ım içinde \"OtoEkranKayit-Teslim\" klasörünü seçer.");
+        btnDrive.Click += (_, _) =>
+        {
+            var p = Paths.DriveDeliveryPath();
+            if (p == null)
+                MessageBox.Show(this, "Google Drive masaüstü uygulaması bulunamadı. Kurup (drive.google.com/drive/download) bu bilgisayarda oturum açtıktan sonra tekrar deneyin.",
+                    Paths.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                _txtDelivery.Text = p;
+        };
         var btnOpen = new Button { Text = "Aç", AutoSize = true };
         btnOpen.Click += (_, _) => _app.OpenDeliveryFolder();
         var panel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
-        panel.Controls.AddRange(new Control[] { _txtDelivery, btnBrowse, btnOpen });
+        panel.Controls.AddRange(new Control[] { _txtDelivery, btnBrowse, btnDrive, btnOpen });
         AddRow(t, "Teslim klasörü:", panel);
+
+        _chkAutoDrive = Check("Google Drive bulunursa teslim klasörünü kendiliğinden ayarla",
+            "Teslim klasörü boşsa ve bu bilgisayarda Google Drive masaüstü uygulaması varsa, Drive'ım içindeki \"OtoEkranKayit-Teslim\" klasörü otomatik kullanılır. Hiç teslim istemiyorsanız kapatın.");
+        AddWide(t, _chkAutoDrive);
 
         _chkVideos = Check("Videoları da teslim klasörüne kopyala (büyük dosyalar)",
             "Açıksa ham ekran videoları da kopyalanır. Genellikle gerekmez; adım paketi yeterlidir.");
@@ -478,6 +500,8 @@ internal sealed class SettingsForm : Form
 
     void LoadToControls()
     {
+        _txtLabel.Text = _s.PcLabel;
+        _chkAutoDrive.Checked = _s.DeliveryAutoDrive;
         _chkAuto.Checked = _s.AutoRecordEnabled;
         _numIdle.Value = Math.Clamp(_s.IdleSeconds, (int)_numIdle.Minimum, (int)_numIdle.Maximum);
         _numThreshold.Value = Math.Clamp(_s.MovementThresholdPx, (int)_numThreshold.Minimum, (int)_numThreshold.Maximum);
@@ -535,6 +559,8 @@ internal sealed class SettingsForm : Form
     AppSettings ReadFromControls()
     {
         var n = _s.Clone();
+        n.PcLabel = _txtLabel.Text.Trim();
+        n.DeliveryAutoDrive = _chkAutoDrive.Checked;
         n.AutoRecordEnabled = _chkAuto.Checked;
         n.IdleSeconds = (int)_numIdle.Value;
         n.MovementThresholdPx = (int)_numThreshold.Value;

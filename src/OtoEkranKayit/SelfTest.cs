@@ -110,7 +110,7 @@ internal static class SelfTest
         string tmp = Path.Combine(Path.GetTempPath(), "oek-steptest-" + Guid.NewGuid().ToString("N")[..8]);
         string deliv = tmp + "-teslim";
         Directory.CreateDirectory(tmp);
-        var s = new AppSettings { OutputFolder = tmp, DeliveryFolder = deliv, IdleSeconds = 60, MinFreeGB = 0 };
+        var s = new AppSettings { OutputFolder = tmp, DeliveryFolder = deliv, IdleSeconds = 60, MinFreeGB = 0, PcLabel = "Test PC" };
         s.Validate();
 
         SessionInfo? closed = null;
@@ -197,13 +197,16 @@ internal static class SelfTest
 
         // teslim + envanter
         Packages.Run(s);
-        string machine = Path.Combine(deliv, Paths.SafeName(Environment.MachineName, 60));
+        string machine = Packages.MachineDir(s);
+        check("[teslim] klasör adında etiket ve bilgisayar adı var", Path.GetFileName(machine).StartsWith("Test PC (") && Path.GetFileName(machine).Contains(Paths.SafeName(Environment.MachineName, 40)), machine);
         string delivered = Path.Combine(machine, closed.Date, closed.Folder, "adimlar.md");
         check("[teslim] paket teslim klasörüne kopyalandı", File.Exists(delivered), delivered);
         check("[teslim] shots alt klasörü kopyalandı", Directory.Exists(Path.Combine(machine, closed.Date, closed.Folder, "shots")));
         string inv = Path.Combine(machine, "envanter.md");
         check("[teslim] envanter yazıldı ve görevi içeriyor", File.Exists(inv) && File.ReadAllText(inv).Contains("Test görevi"));
         check("[teslim] OKU-BENI yazıldı", File.Exists(Path.Combine(machine, "OKU-BENI.md")));
+        check("[teslim] durum.json yazıldı ve etiketi içeriyor", File.Exists(Path.Combine(machine, "durum.json")) && File.ReadAllText(Path.Combine(machine, "durum.json")).Contains("Test PC"));
+        check("[adım] adimlar.md başlığında etiket var", text.Contains("Test PC"));
         check("[teslim] teslim işareti kondu", File.Exists(Path.Combine(sessDir, Packages.DoneMarker)));
 
         line("[BİLGİ] [adım] test tamam");
