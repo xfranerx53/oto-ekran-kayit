@@ -20,7 +20,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 
 ## Özellikler
 
-- Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 180 sn) hareketsiz kalınca otomatik biter
+- Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 60 sn) hareketsiz kalınca otomatik biter
 - Otomatik kaydı istediğiniz an açıp kapatabilirsiniz (tepsi menüsü veya `Ctrl+Alt+P`); elle kayıt da alınabilir (`Ctrl+Alt+R`)
 - Ayarlar penceresi: bekleme süresi, hareket hassasiyeti, tıklama/klavye etkinliği, monitör seçimi, FPS, kalite, çözünürlük,
   imleç, video kodlayıcı, mikrofon, dosya bölme, kayıt klasörü, eski kayıtları otomatik silme, disk sınırı
@@ -75,7 +75,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 | Sekme | Ayar | Açıklama |
 |---|---|---|
 | Genel | Otomatik kayıt | Fare hareketiyle kaydı aç/kapat |
-| Genel | Hareketsiz kalınca bitir (sn) | Varsayılan 180 |
+| Genel | Hareketsiz kalınca bitir (sn) | Varsayılan 60 |
 | Genel | Hareket hassasiyeti (piksel) | Varsayılan 5; küçük değer daha hassas |
 | Genel | Tıklama / klavye etkinlik sayılsın | Varsayılan: ikisi de evet |
 | Genel | Windows ile başlat, kısayollar, bildirimler, güncelleme denetimi, otomatik kurulum | |
@@ -84,7 +84,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 | Kayıt | Video kodlayıcı | Otomatik (önerilen), yazılım, NVIDIA, Intel, AMD |
 | Kayıt | Mikrofon | Varsayılan kapalı |
 | Kayıt | Dosya bölme | Varsayılan 30 dk'da bir yeni dosya (0 = bölme) |
-| Öğrenme | Adım kaydı, yazılanları kaydet, görev adı sor | Varsayılan hepsi açık |
+| Öğrenme | Adım kaydı, yazılanları kaydet, görev adı sor | Adım kaydı ve yazılanları kaydet açık; görev adı sorusu kapalı (v1.5) |
 | Öğrenme | Teslim klasörü | Adım paketlerinin kopyalanacağı klasör (boşsa yalnızca bu bilgisayarda kalır) |
 | Öğrenme | Videoları da teslim et, yerelde saklama süresi | Varsayılan kapalı, 30 gün |
 | Öğrenme | Ekran okuma testi | Öndeki programın öğe adlarını okuyup rapor yazar |

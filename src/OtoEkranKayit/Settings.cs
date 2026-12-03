@@ -6,7 +6,7 @@ internal sealed class AppSettings
 {
     // --- Genel ---
     public bool AutoRecordEnabled { get; set; } = true;
-    public int IdleSeconds { get; set; } = 180;
+    public int IdleSeconds { get; set; } = 60;
     public int MovementThresholdPx { get; set; } = 5;
     public bool CountClicks { get; set; } = true;
     public bool CountKeyboard { get; set; } = true;
@@ -40,7 +40,7 @@ internal sealed class AppSettings
     // --- Öğrenme (adım kaydı) ---
     public bool LearningEnabled { get; set; } = true;
     public bool CaptureTyping { get; set; } = true;
-    public bool PromptTaskName { get; set; } = true;
+    public bool PromptTaskName { get; set; } = false;
     /// <summary>0 = kapalı, 1 = akıllı (önerilen), 2 = ayrıntılı</summary>
     public int ShotMode { get; set; } = 1;
     public int ShotMaxWidth { get; set; } = 1280;
@@ -145,6 +145,14 @@ internal sealed class AppSettings
             // 1.4: hariç tutulan uygulamalar listesi (varsayılan tohum zaten alan başlangıç değeri)
             ExcludedApps ??= new();
             SettingsVersion = 5;
+        }
+        if (SettingsVersion < 6)
+        {
+            // 1.5: yalnızca kayıt alsın; görev adı sorusu kapalı, hareketsizlik süresi 60 sn
+            // (kullanıcının kendi verdiği süreye dokunulmaz, yalnızca eski varsayılan 180 değiştirilir)
+            if (IdleSeconds == 180) IdleSeconds = 60;
+            PromptTaskName = false;
+            SettingsVersion = 6;
         }
     }
 

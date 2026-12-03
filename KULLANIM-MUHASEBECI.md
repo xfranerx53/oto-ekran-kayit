@@ -1,13 +1,12 @@
 # Muhasebeci için kısa kılavuz — "Öğrenme modu"
 
 Bu program, işinizi **sizi yavaşlatmadan** kaydeder; amaç bilgisayarın (Claude'un) aynı işi sizin gibi yapmayı öğrenmesidir.
-Siz her zamanki gibi çalışın. Sizden yalnızca iki küçük şey istenir:
+Siz her zamanki gibi çalışın. Sizden istenebilecek iki küçük şey var (ikisi de isteğe bağlıdır):
 
-## 1) İşe başlarken görev adını yazın
-Yeni bir işe başladığınızda sağ alt köşede küçük bir kutu çıkar: **"Hangi işi yapıyorsunuz?"**
-Kısa bir ad yazın veya listeden seçin — örnekler: *Satış faturası girişi*, *Cari mutabakat*, *Banka hareketi eşleştirme*.
-Çıkmasını beklemek zorunda değilsiniz; kutu 40 saniye sonra kendiliğinden kapanır (30 dakika sonra tekrar sorar).
-Elle açmak için: tepsi ikonu → **Öğrenme: görev adı ver…**
+## 1) Görev adı (isteğe bağlı)
+v1.5'ten itibaren program "Hangi işi yapıyorsunuz?" diye **sormaz**; yalnızca kayıt alır, görev adı klasör adına "Genel" olarak yazılır.
+İsterseniz yine de ad verebilirsiniz: tepsi ikonu → **Öğrenme: görev adı ver…** (örnekler: *Satış faturası girişi*, *Cari mutabakat*).
+Soruyu geri açmak için: Ayarlar → Öğrenme → **Yeni işe başlarken görev adını sor**.
 
 ## 2) Önemli bir kural/neden varsa not düşün — `Ctrl+Alt+N`
 Bilgisayar *ne yaptığınızı* görür ama *neden öyle yaptığınızı* göremez. Bu yüzden en değerli şey kısa notlardır:
