@@ -187,7 +187,7 @@ internal sealed class StepRecorder : IDisposable
     {
         var now = DateTime.Now;
 
-        if (!_s.LearningEnabled || _paused)
+        if (!_s.RecordingEnabled || !_s.LearningEnabled || _paused)
         {
             if (_cur != null) CloseSession();
             SyncPrev();
@@ -635,6 +635,7 @@ internal sealed class StepRecorder : IDisposable
 
     bool EnsureSession(DateTime now)
     {
+        if (!_s.RecordingEnabled) return false;
         if (_cur != null) return true;
         if (now < _nextSessionTry) return false;
         try

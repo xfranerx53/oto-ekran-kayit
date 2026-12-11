@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>OtoEkranKayit</AssemblyName>
     <RootNamespace>OtoEkranKayit</RootNamespace>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <Product>OtoEkranKayıt</Product>
     <Company>MAG AMBALAJ</Company>
     <Description>Fare hareketine göre otomatik ekran kaydı</Description>

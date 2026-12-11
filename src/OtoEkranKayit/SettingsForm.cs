@@ -41,6 +41,10 @@ internal sealed class SettingsForm : Form
 
     // Hakkında
     Label _lblFfmpeg = null!, _lblEncoder = null!;
+    // Üst şerit: ana aç/kapat
+    Label _lblState = null!;
+    Button _btnPower = null!;
+    readonly System.Windows.Forms.Timer _stateTimer = new() { Interval = 300 };
     Button _btnRedetect = null!;
 
     public SettingsForm(TrayApp app, AppSettings s)
@@ -51,13 +55,14 @@ internal sealed class SettingsForm : Form
         Text = $"{Paths.AppName} — Ayarlar";
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(660, 600);
+        ClientSize = new Size(660, 656);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
@@ -67,7 +72,7 @@ internal sealed class SettingsForm : Form
         tabs.TabPages.Add(BuildLearning());
         tabs.TabPages.Add(BuildStorage());
         tabs.TabPages.Add(BuildAbout());
-        root.Controls.Add(tabs, 0, 0);
+        root.Controls.Add(tabs, 0, 1);
 
         var buttons = new FlowLayoutPanel
         {
@@ -86,13 +91,16 @@ internal sealed class SettingsForm : Form
             if (MessageBox.Show("Tüm ayarlar varsayılan değerlere döndürülsün mü? (Kaydet'e basana kadar uygulanmaz)",
                     Paths.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
-                var d = new AppSettings { DetectedEncoder = _s.DetectedEncoder, PcLabel = _s.PcLabel };
+                var d = new AppSettings { DetectedEncoder = _s.DetectedEncoder, PcLabel = _s.PcLabel, SettingsVersion = _s.SettingsVersion };
                 _s = d;
                 LoadToControls();
             }
         };
         buttons.Controls.AddRange(new Control[] { btnSave, btnCancel, btnReset });
-        root.Controls.Add(buttons, 0, 1);
+        root.Controls.Add(buttons, 0, 2);
+        var power = BuildPowerBar();
+        power.TabIndex = 10; // açılışta odak ve Enter bu düğmeye gelmesin
+        root.Controls.Add(power, 0, 0);
         Controls.Add(root);
 
         AcceptButton = btnSave;
@@ -100,6 +108,51 @@ internal sealed class SettingsForm : Form
 
         LoadToControls();
         Shown += (_, _) => { if (string.IsNullOrWhiteSpace(_txtLabel.Text)) _txtLabel.Focus(); };
+    }
+
+    // ------------------------------------------------------------------
+    // Aç / kapat şeridi (Kaydet'e basmadan hemen uygulanır)
+    // ------------------------------------------------------------------
+
+    Control BuildPowerBar()
+    {
+        var bar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            AutoSize = true,
+            Padding = new Padding(8, 6, 8, 6),
+        };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _lblState = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font(Font.FontFamily, 10.5f, FontStyle.Bold) };
+        _btnPower = new Button { AutoSize = true, MinimumSize = new Size(150, 36), Anchor = AnchorStyles.Right };
+        _tip.SetToolTip(_btnPower, "Kapalıyken video da adım kaydı da (tıklama, yazılan, ekran görüntüsü) durur. Hemen uygulanır. Kısayol: Ctrl+Alt+P");
+        _btnPower.Click += (_, _) =>
+        {
+            _app.ToggleRecording();
+            RefreshState();
+        };
+        bar.Controls.Add(_lblState, 0, 0);
+        bar.Controls.Add(_btnPower, 1, 0);
+
+        // tepsi menüsü veya kısayolla değişirse pencere de güncellensin
+        _stateTimer.Tick += (_, _) => RefreshState();
+        _stateTimer.Start();
+        FormClosed += (_, _) => _stateTimer.Dispose();
+        RefreshState();
+        return bar;
+    }
+
+    void RefreshState()
+    {
+        bool on = _app.Current.RecordingEnabled;
+        string text = _app.StatusText();
+        if (_lblState.Text != text) _lblState.Text = text;
+        _lblState.ForeColor = on ? SystemColors.ControlText : Color.FromArgb(180, 30, 40);
+        string btn = on ? "■ Kaydı KAPAT" : "● Kaydı AÇ";
+        if (_btnPower.Text != btn) _btnPower.Text = btn;
     }
 
     // ------------------------------------------------------------------
@@ -201,7 +254,7 @@ internal sealed class SettingsForm : Form
         AddWide(t, _chkStartup);
 
         _chkHotkeys = Check("Kısayol tuşlarını etkinleştir (Ctrl+Alt+R, P, N)",
-            "Ctrl+Alt+R: kaydı elle başlat/durdur.\nCtrl+Alt+P: otomatik kaydı aç/kapat.\nCtrl+Alt+N: öğrenme notu ekle.");
+            "Ctrl+Alt+R: kaydı elle başlat/durdur.\nCtrl+Alt+P: kaydı tamamen kapat/aç.\nCtrl+Alt+N: öğrenme notu ekle.");
         AddWide(t, _chkHotkeys);
 
         _chkNotify = Check("Kayıt başladı/bitti bildirimlerini göster",
@@ -469,7 +522,7 @@ internal sealed class SettingsForm : Form
             AutoSize = true,
             MaximumSize = new Size(600, 0),
             ForeColor = SystemColors.GrayText,
-            Text = "Kısayollar:  Ctrl+Alt+R = kaydı elle başlat/durdur   •   Ctrl+Alt+P = otomatik kaydı aç/kapat   •   Ctrl+Alt+N = öğrenme notu ekle\n" +
+            Text = "Kısayollar:  Ctrl+Alt+R = kaydı elle başlat/durdur   •   Ctrl+Alt+P = kaydı kapat/aç   •   Ctrl+Alt+N = öğrenme notu ekle\n" +
                    "Uygulama sistem tepsisinde (saat yanındaki ^ simgesi) çalışır. Bu pencereyi kapatmak uygulamayı kapatmaz; tamamen kapatmak için tepsi ikonu → Çıkış.\n" +
                    "Kayıt için FFmpeg (GPL) kullanılır: ffmpeg.org",
         });
@@ -559,6 +612,7 @@ internal sealed class SettingsForm : Form
     AppSettings ReadFromControls()
     {
         var n = _s.Clone();
+        n.RecordingEnabled = _app.Current.RecordingEnabled; // pencere açıkken kısayol/menüyle değişmiş olabilir
         n.PcLabel = _txtLabel.Text.Trim();
         n.DeliveryAutoDrive = _chkAutoDrive.Checked;
         n.AutoRecordEnabled = _chkAuto.Checked;

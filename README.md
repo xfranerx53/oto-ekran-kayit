@@ -21,7 +21,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 ## Özellikler
 
 - Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 60 sn) hareketsiz kalınca otomatik biter
-- Otomatik kaydı istediğiniz an açıp kapatabilirsiniz (tepsi menüsü veya `Ctrl+Alt+P`); elle kayıt da alınabilir (`Ctrl+Alt+R`)
+- Kaydı tek hamleyle tamamen kapatıp açabilirsiniz (tepsi menüsü, ayar penceresinin üstündeki düğme veya `Ctrl+Alt+P`): video ve adım kaydı birlikte durur; elle kayıt da alınabilir (`Ctrl+Alt+R`)
 - Ayarlar penceresi: bekleme süresi, hareket hassasiyeti, tıklama/klavye etkinliği, monitör seçimi, FPS, kalite, çözünürlük,
   imleç, video kodlayıcı, mikrofon, dosya bölme, kayıt klasörü, eski kayıtları otomatik silme, disk sınırı
 - NVIDIA / Intel / AMD ekran kartı kodlayıcılarını otomatik algılar (işlemciyi yormaz); yoksa yazılım kodlayıcıya döner
@@ -54,11 +54,11 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 |---|---|
 | Fare bekleniyor | Gri nokta |
 | Kayıt yapılıyor | **Kırmızı nokta** |
-| Otomatik kayıt kapalı | Üstü çizili ikon |
+| Kayıt (veya otomatik kayıt) kapalı | Üstü çizili ikon |
 
 - **Tepsi ikonuna çift tıklama**: Ayarlar
-- **Sağ tık menüsü**: Otomatik kayıt aç/kapat, kaydı elle başlat/durdur, kayıt klasörünü aç, ayarlar, güncelleme denetimi, çıkış
-- **Kısayollar**: `Ctrl+Alt+R` kaydı elle başlat/durdur · `Ctrl+Alt+P` otomatik kaydı aç/kapat · `Ctrl+Alt+N` öğrenme notu ekle
+- **Sağ tık menüsü**: Kaydı KAPAT/AÇ, otomatik kayıt aç/kapat, kaydı elle başlat/durdur, kayıt klasörünü aç, ayarlar, güncelleme denetimi, çıkış
+- **Kısayollar**: `Ctrl+Alt+R` kaydı elle başlat/durdur · `Ctrl+Alt+P` kaydı tamamen kapat/aç · `Ctrl+Alt+N` öğrenme notu ekle
 - Kayıtlar varsayılan olarak `Videolar\OtoEkranKayit` klasörüne `Kayit_2026-12-02_16-30-12.mp4` biçiminde kaydedilir
 
 ### Nasıl çalışır?
@@ -97,7 +97,7 @@ Ayarlar `%APPDATA%\OtoEkranKayit\settings.json` dosyasında, günlükler `%APPDA
 
 ## Sorun giderme
 
-- **Kayıt başlamıyor**: Tepsi ikonu "otomatik kayıt kapalı" (üstü çizili) olabilir. Menüden açın.
+- **Kayıt başlamıyor**: Tepsi ikonu üstü çizili olabilir (kayıt kapalı). Sağ tık → *Kaydı AÇ*.
 - **Kayıt dosyası çıkmıyor / hata balonu**: Ayarlar → Hakkında → *Günlük klasörünü aç* ile en son günlük dosyasına bakın ve bana gönderin.
 - **Oyun / iş dışı uygulama kaydı doldurdu**: Öğrenme modu başlık çubuğu olmayan, okunamayan tam ekran uygulamaları (oyun) otomatik atlar (oturumda `ATLANDI` satırı görünür). Ayarlar → Öğrenme → "Hiç izleme" kutusuna uygulama adlarını (ör. `RelicCardinal, Wow`) yazarak baştan hariç tutabilirsiniz. AnyDesk, uzak masaüstü ve tarayıcılar asla atlanmaz. Aynı noktaya art arda tıklamalar `×N` olarak tek satırda birleşir.
 - **Ekran görüntüsü siyah**: Korumalı içerikler (Netflix gibi) ve Windows'un yönetici onay (UAC) ekranı kayda girmez.

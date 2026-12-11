@@ -243,6 +243,7 @@ internal static class Packages
                 Kullanici = Environment.UserName,
                 Surum = Paths.Version,
                 Guncelleme = DateTime.Now.ToString("s"),
+                KayitAcik = s.RecordingEnabled,
                 OtomatikKayit = s.AutoRecordEnabled,
                 AdimKaydi = s.LearningEnabled,
                 HareketsizSaniye = s.IdleSeconds,

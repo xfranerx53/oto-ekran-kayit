@@ -7,6 +7,8 @@ internal sealed class AppSettings
     // --- Genel ---
     /// <summary>Bu bilgisayarın okunaklı adı (örn. "Genel Muhasebeci"). Teslim klasörü adında ve paket başlıklarında görünür.</summary>
     public string PcLabel { get; set; } = "";
+    /// <summary>Ana şalter. Kapalıyken hiçbir şey kaydedilmez: video (otomatik/elle) ve adım kaydı (tıklama, yazılan, ekran görüntüsü).</summary>
+    public bool RecordingEnabled { get; set; } = true;
     public bool AutoRecordEnabled { get; set; } = true;
     public int IdleSeconds { get; set; } = 60;
     public int MovementThresholdPx { get; set; } = 5;
@@ -157,6 +159,16 @@ internal sealed class AppSettings
             if (IdleSeconds == 180) IdleSeconds = 60;
             PromptTaskName = false;
             SettingsVersion = 6;
+        }
+        if (SettingsVersion < 7)
+        {
+            // 1.7: ana şalter. Eskiden Ctrl+Alt+P ile "kapatan" kullanıcı her şeyin durmasını bekliyordu
+            if (!AutoRecordEnabled)
+            {
+                RecordingEnabled = false;
+                AutoRecordEnabled = true;
+            }
+            SettingsVersion = 7;
         }
     }
 

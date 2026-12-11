@@ -209,6 +209,20 @@ internal static class SelfTest
         check("[adım] adimlar.md başlığında etiket var", text.Contains("Test PC"));
         check("[teslim] teslim işareti kondu", File.Exists(Path.Combine(sessDir, Packages.DoneMarker)));
 
+        // Ana şalter kapalıyken tıklama, yazı ve not hiçbir oturum açmamalı
+        var off = s.Clone();
+        off.RecordingEnabled = false;
+        using (var rec = new StepRecorder())
+        {
+            rec.Configure(off);
+            rec.TestSetContext("Deneme Penceresi - Mikro", "deneme");
+            rec.OnClick(120, 140, "sol");
+            rec.AddToken("a");
+            rec.TestFlushTyped();
+            rec.AddNote("kapalıyken not");
+            check("[kapalı] adım kaydı oturumu açılmadı", !rec.HasSession);
+        }
+
         line("[BİLGİ] [adım] test tamam");
 
         foreach (var d in new[] { tmp, deliv })

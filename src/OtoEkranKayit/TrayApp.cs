@@ -19,7 +19,7 @@ internal sealed class TrayApp : ApplicationContext
     readonly SynchronizationContext _sync;
     readonly Icon _iconIdle, _iconRec, _iconOff;
 
-    ToolStripMenuItem _miStatus = null!, _miAuto = null!, _miManual = null!;
+    ToolStripMenuItem _miStatus = null!, _miPower = null!, _miAuto = null!, _miManual = null!, _miNote = null!;
     SettingsForm? _form;
 
     Mode _mode = Mode.None;
@@ -123,6 +123,8 @@ internal sealed class TrayApp : ApplicationContext
     {
         var menu = new ContextMenuStrip();
         _miStatus = new ToolStripMenuItem("Durum") { Enabled = false };
+        _miPower = new ToolStripMenuItem("Kaydı KAPAT") { Font = new Font(menu.Font, FontStyle.Bold) };
+        _miPower.Click += (_, _) => ToggleRecording();
         _miAuto = new ToolStripMenuItem("Otomatik kayıt (fare hareketiyle)") { CheckOnClick = false };
         _miAuto.Click += (_, _) => ToggleAuto();
         _miManual = new ToolStripMenuItem("Kaydı elle başlat");
@@ -130,8 +132,8 @@ internal sealed class TrayApp : ApplicationContext
 
         var miTask = new ToolStripMenuItem("Öğrenme: görev adı ver…");
         miTask.Click += (_, _) => ShowTaskPrompt(false);
-        var miNote = new ToolStripMenuItem("Öğrenme: not ekle (Ctrl+Alt+N)…");
-        miNote.Click += (_, _) => ShowNotePrompt();
+        _miNote = new ToolStripMenuItem("Öğrenme: not ekle (Ctrl+Alt+N)…");
+        _miNote.Click += (_, _) => ShowNotePrompt();
         var miEndTask = new ToolStripMenuItem("Öğrenme: görevi bitir");
         miEndTask.Click += (_, _) => EndTask();
         var miProbe = new ToolStripMenuItem("Ekran okuma testi (Mikro açıkken)…");
@@ -150,9 +152,9 @@ internal sealed class TrayApp : ApplicationContext
 
         menu.Items.AddRange(new ToolStripItem[]
         {
-            _miStatus, new ToolStripSeparator(),
+            _miStatus, _miPower, new ToolStripSeparator(),
             _miAuto, _miManual, new ToolStripSeparator(),
-            miTask, miNote, miEndTask, miProbe, new ToolStripSeparator(),
+            miTask, _miNote, miEndTask, miProbe, new ToolStripSeparator(),
             miFolder, miDelivery, miSettings, miUpdate, new ToolStripSeparator(),
             miExit,
         });
@@ -175,12 +177,15 @@ internal sealed class TrayApp : ApplicationContext
 
     void UpdateMenu()
     {
+        _miPower.Text = _s.RecordingEnabled ? "■ Kaydı KAPAT" : "● Kaydı AÇ";
+        _miPower.ShortcutKeyDisplayString = _s.HotkeysEnabled ? "Ctrl+Alt+P" : "";
+        _miAuto.Enabled = _miManual.Enabled = _miNote.Enabled = _s.RecordingEnabled;
         _miAuto.Checked = _s.AutoRecordEnabled;
         _miManual.Text = _mode == Mode.Manual ? "Kaydı durdur" : (_mode == Mode.Auto ? "Kaydı sabitle (elle durdurana kadar)" : "Kaydı elle başlat");
         _miStatus.Text = StatusText();
     }
 
-    string StatusText()
+    public string StatusText()
     {
         if (_stopping) return "Kayıt bitiriliyor…";
         if (_mode != Mode.None && _rec.IsRunning)
@@ -188,6 +193,7 @@ internal sealed class TrayApp : ApplicationContext
             var t = DateTime.UtcNow - _rec.StartedUtc;
             return $"● Kayıt yapılıyor ({(_mode == Mode.Auto ? "otomatik" : "elle")}) — {Fmt(t)}";
         }
+        if (!_s.RecordingEnabled) return "■ Kayıt KAPALI — hiçbir şey kaydedilmiyor";
         if (_locked) return "Oturum kilitli — kayıt yok";
         if (!_s.AutoRecordEnabled) return "Otomatik kayıt kapalı";
         return "Fare hareketi bekleniyor";
@@ -199,7 +205,7 @@ internal sealed class TrayApp : ApplicationContext
     void UpdateTray(bool force = false)
     {
         var kind = (_mode != Mode.None && _rec.IsRunning) ? IconFactory.Kind.Recording
-                 : _s.AutoRecordEnabled ? IconFactory.Kind.Idle : IconFactory.Kind.Disabled;
+                 : _s.RecordingEnabled && _s.AutoRecordEnabled ? IconFactory.Kind.Idle : IconFactory.Kind.Disabled;
         if (force || _curKind != kind)
         {
             _curKind = kind;
@@ -215,7 +221,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             IconFactory.Kind.Recording => $"{Paths.AppName} — Kayıt {Fmt(DateTime.UtcNow - _rec.StartedUtc)}",
             IconFactory.Kind.Idle => $"{Paths.AppName} — Fare bekleniyor",
-            _ => $"{Paths.AppName} — Otomatik kayıt kapalı",
+            _ => $"{Paths.AppName} — {(_s.RecordingEnabled ? "Otomatik kayıt kapalı" : "Kayıt KAPALI")}",
         };
         if (_stopping) text = $"{Paths.AppName} — Kayıt bitiriliyor…";
         _tray.Text = text.Length > 63 ? text[..63] : text;
@@ -248,7 +254,7 @@ internal sealed class TrayApp : ApplicationContext
 
         if (_mode == Mode.None)
         {
-            if (active && _s.AutoRecordEnabled && now >= _noStartUntil)
+            if (active && _s.RecordingEnabled && _s.AutoRecordEnabled && now >= _noStartUntil)
                 BeginRecording(Mode.Auto);
         }
         else
@@ -291,7 +297,7 @@ internal sealed class TrayApp : ApplicationContext
 
     bool BeginRecording(Mode mode)
     {
-        if (_rec.IsRunning || _stopping || _locked) return false;
+        if (!_s.RecordingEnabled || _rec.IsRunning || _stopping || _locked) return false;
 
         if (!StorageManager.HasEnoughSpace(_s))
         {
@@ -405,6 +411,25 @@ internal sealed class TrayApp : ApplicationContext
     // Kullanıcı eylemleri
     // ------------------------------------------------------------------
 
+    /// <summary>Ana şalter: tepsi menüsü, ayar penceresi ve Ctrl+Alt+P aynı yerden geçer.</summary>
+    public void ToggleRecording()
+    {
+        var ns = _s.Clone();
+        ns.RecordingEnabled = !_s.RecordingEnabled;
+        ApplySettings(ns);
+        Log.Info(_s.RecordingEnabled ? "Kayıt AÇILDI" : "Kayıt KAPATILDI");
+        Balloon(Paths.AppName,
+            _s.RecordingEnabled ? "Kayıt AÇIK" : "Kayıt KAPALI — video ve adım kaydı durduruldu.",
+            ToolTipIcon.Info, true);
+    }
+
+    bool WarnIfOff()
+    {
+        if (_s.RecordingEnabled) return false;
+        Balloon(Paths.AppName, "Kayıt kapalı. Önce açın (Ctrl+Alt+P veya tepsi menüsü).", ToolTipIcon.Info, true);
+        return true;
+    }
+
     public void ToggleAuto()
     {
         var ns = _s.Clone();
@@ -414,7 +439,7 @@ internal sealed class TrayApp : ApplicationContext
 
     public void ToggleManual()
     {
-        if (_stopping) return;
+        if (_stopping || WarnIfOff()) return;
         if (_mode == Mode.Manual)
         {
             _ = EndRecordingAsync();
@@ -435,13 +460,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         if (id == HotkeyWindow.IdManual) ToggleManual();
         else if (id == HotkeyWindow.IdNote) ShowNotePrompt();
-        else if (id == HotkeyWindow.IdAuto)
-        {
-            ToggleAuto();
-            Balloon(Paths.AppName,
-                _s.AutoRecordEnabled ? "Otomatik kayıt AÇIK" : "Otomatik kayıt KAPALI",
-                ToolTipIcon.Info, true);
-        }
+        else if (id == HotkeyWindow.IdPower) ToggleRecording();
     }
 
     public void OpenOutputFolder()
@@ -505,12 +524,14 @@ internal sealed class TrayApp : ApplicationContext
         _steps.Configure(_s);
         if (startupChanged) Startup.Apply(_s.StartWithWindows);
         if (hotkeyChanged) _hk.Register(_s.HotkeysEnabled);
-        if (!_s.AutoRecordEnabled && _mode == Mode.Auto && !_stopping) _ = EndRecordingAsync();
+        bool mustStop = !_s.RecordingEnabled ? _rec.IsRunning : !_s.AutoRecordEnabled && _mode == Mode.Auto;
+        if (mustStop && !_stopping) _ = EndRecordingAsync();
         _forceX264 = false;
         _skipAudio = false;
         _quickFailures = 0;
 
-        FinalizeFilesInBackground();
+        // süren (veya kapanmakta olan) kaydın dosyasına dokunma; kayıt bitince zaten işlenir
+        if (!_rec.IsRunning) FinalizeFilesInBackground();
         UpdateTray(true);
         Log.Info("Ayarlar güncellendi");
     }
@@ -582,7 +603,7 @@ internal sealed class TrayApp : ApplicationContext
 
     void ShowNotePrompt()
     {
-        if (_exiting) return;
+        if (_exiting || WarnIfOff()) return;
         if (!_s.LearningEnabled)
         {
             Balloon(Paths.AppName, "Öğrenme modu kapalı (Ayarlar → Öğrenme).", ToolTipIcon.Info, true);

@@ -24,8 +24,9 @@ Tepsi ikonu → **Öğrenme: görevi bitir** (zorunlu değil; 3 dakika işlem ya
 ## Neler kaydedilir, neler kaydedilmez?
 - Kaydedilir: tıklamalar, yazılanlar, hangi pencerede olduğunuz, ekran görüntüleri, notlarınız.
 - **Şifre alanlarına yazılanlar kaydedilmez.**
-- Kayıt sırasında tepsi ikonu kırmızıdır. Kaydı geçici durdurmak için `Ctrl+Alt+P` (otomatik kaydı kapatır).
-  Adım kaydını tamamen kapatmak için: Ayarlar → Öğrenme → *Adım kaydını aç* kutusunu kaldırın.
+- Kayıt sırasında tepsi ikonu kırmızıdır. Kaydı durdurmak için `Ctrl+Alt+P` veya sağ tık → **Kaydı KAPAT**
+  (video ve adım kaydı birlikte durur; siz açana kadar kapalı kalır).
+  Yalnızca adım kaydını kapatmak için: Ayarlar → Öğrenme → *Adım kaydını aç* kutusunu kaldırın.
 
 ---
 
