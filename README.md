@@ -21,6 +21,7 @@ Adım dosyalarının biçimi için bkz. [KULLANIM-MUHASEBECI.md](KULLANIM-MUHASE
 ## Özellikler
 
 - Fare hareket edince kayıt otomatik başlar, ayarlanan süre (varsayılan 60 sn) hareketsiz kalınca otomatik biter
+- **Çalışma saatleri**: Ayarlar → Genel'den gün ve saat aralığı seçilirse kayıt (video ve adım kaydı) yalnızca o aralıkta alınır; saat dolunca süren kayıt kendiliğinden biter. Gece yarısını aşan aralıklar (örn. 22:00–06:00) desteklenir. Ana şalter her zaman önceliklidir
 - Kaydı tek hamleyle tamamen kapatıp açabilirsiniz (tepsi menüsü, ayar penceresinin üstündeki düğme veya `Ctrl+Alt+P`): video ve adım kaydı birlikte durur; elle kayıt da alınabilir (`Ctrl+Alt+R`)
 - Ayarlar penceresi: bekleme süresi, hareket hassasiyeti, tıklama/klavye etkinliği, monitör seçimi, FPS, kalite, çözünürlük,
   imleç, video kodlayıcı, mikrofon, dosya bölme, kayıt klasörü, eski kayıtları otomatik silme, disk sınırı

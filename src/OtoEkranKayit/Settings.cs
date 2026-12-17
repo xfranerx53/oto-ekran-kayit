@@ -10,6 +10,14 @@ internal sealed class AppSettings
     /// <summary>Ana şalter. Kapalıyken hiçbir şey kaydedilmez: video (otomatik/elle) ve adım kaydı (tıklama, yazılan, ekran görüntüsü).</summary>
     public bool RecordingEnabled { get; set; } = true;
     public bool AutoRecordEnabled { get; set; } = true;
+    /// <summary>Çalışma saatleri: açıksa kayıt yalnızca seçili gün ve saat aralığında alınır (dışında video ve adım kaydı durur).</summary>
+    public bool ScheduleEnabled { get; set; } = false;
+    /// <summary>Seçili günler (bit maskesi): bit 0 = Pazar, 1 = Pazartesi … 6 = Cumartesi (DayOfWeek sırası). Varsayılan Pazartesi–Cuma.</summary>
+    public int ScheduleDays { get; set; } = 0b0111110;
+    /// <summary>Başlangıç, günün dakikası (08:00 = 480).</summary>
+    public int ScheduleStartMin { get; set; } = 8 * 60;
+    /// <summary>Bitiş, günün dakikası (18:00 = 1080). Başlangıçtan küçükse gece yarısını aşar; eşitse gün boyu.</summary>
+    public int ScheduleEndMin { get; set; } = 18 * 60;
     public int IdleSeconds { get; set; } = 60;
     public int MovementThresholdPx { get; set; } = 5;
     public bool CountClicks { get; set; } = true;
@@ -172,6 +180,39 @@ internal sealed class AppSettings
         }
     }
 
+    static bool DayOn(int mask, DayOfWeek d) => (mask & (1 << (int)d)) != 0;
+
+    /// <summary>Çalışma saatleri açıksa şu an aralığın içinde miyiz? Kapalıysa her zaman true.</summary>
+    public bool InSchedule(DateTime now)
+    {
+        if (!ScheduleEnabled) return true;
+        int m = now.Hour * 60 + now.Minute;
+        int a = ScheduleStartMin, b = ScheduleEndMin;
+        if (a == b) return DayOn(ScheduleDays, now.DayOfWeek);
+        if (a < b) return DayOn(ScheduleDays, now.DayOfWeek) && m >= a && m < b;
+        // gece yarısını aşan aralık: sabah kısmı bir önceki günün vardiyasına aittir
+        return (m >= a && DayOn(ScheduleDays, now.DayOfWeek))
+            || (m < b && DayOn(ScheduleDays, now.AddDays(-1).DayOfWeek));
+    }
+
+    /// <summary>Ana şalter açık VE çalışma saati içinde: kayıt almaya izin var mı?</summary>
+    public bool IsRecordingNow(DateTime now) => RecordingEnabled && InSchedule(now);
+    public bool IsRecordingNow() => IsRecordingNow(DateTime.Now);
+
+    /// <summary>Bir sonraki kayıt penceresinin başlangıcı (arayüz metni için); bulunamazsa null.</summary>
+    public DateTime? NextScheduleStart(DateTime now)
+    {
+        if (!ScheduleEnabled || ScheduleDays == 0) return null;
+        for (int i = 0; i <= 7; i++)
+        {
+            var d = now.Date.AddDays(i);
+            if (!DayOn(ScheduleDays, d.DayOfWeek)) continue;
+            var t = d.AddMinutes(ScheduleStartMin);
+            if (t > now) return t;
+        }
+        return null;
+    }
+
     public AppSettings Clone() => JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this))!;
 
     public void Validate()
@@ -186,6 +227,9 @@ internal sealed class AppSettings
         MaxFolderGB = Math.Clamp(MaxFolderGB, 0, 100000);
         MinFreeGB = Math.Clamp(MinFreeGB, 0, 10000);
         MinClipSeconds = Math.Clamp(MinClipSeconds, 0, 3600);
+        ScheduleDays &= 0b1111111;
+        ScheduleStartMin = Math.Clamp(ScheduleStartMin, 0, 1439);
+        ScheduleEndMin = Math.Clamp(ScheduleEndMin, 0, 1439);
         ShotMode = Math.Clamp(ShotMode, 0, 2);
         ShotMaxWidth = Math.Clamp(ShotMaxWidth, 640, 3840);
         ShotQuality = Math.Clamp(ShotQuality, 30, 95);

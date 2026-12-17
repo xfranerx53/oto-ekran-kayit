@@ -22,6 +22,10 @@ internal sealed class SettingsForm : Form
     ComboBox _cmbMonitor = null!, _cmbFps = null!, _cmbQuality = null!, _cmbScale = null!,
              _cmbEncoder = null!, _cmbAudio = null!;
     CheckBox _chkCursor = null!;
+    CheckBox _chkSched = null!;
+    readonly CheckBox[] _chkDays = new CheckBox[7]; // indeks = DayOfWeek (0 = Pazar)
+    DateTimePicker _dtStart = null!, _dtEnd = null!;
+    Label _lblSched = null!;
     NumericUpDown _numSegment = null!;
 
     // Öğrenme
@@ -235,6 +239,8 @@ internal sealed class SettingsForm : Form
             "Kapalıysa uygulama kendiliğinden kayda başlamaz; yalnızca elle (menü veya Ctrl+Alt+R) kayıt alırsınız.");
         AddWide(t, _chkAuto);
 
+        BuildScheduleRows(t);
+
         _numIdle = Num(5, 3600, "Fare bu süre boyunca hiç kıpırdamazsa kayıt otomatik biter. Örn. 60 = 1 dakika.");
         AddRow(t, "Hareketsiz kalınca kaydı bitir (saniye):", _numIdle);
 
@@ -272,6 +278,78 @@ internal sealed class SettingsForm : Form
         Finish(t);
         page.Controls.Add(t);
         return page;
+    }
+
+    static readonly (string Name, DayOfWeek Day)[] DayList =
+    {
+        ("Pzt", DayOfWeek.Monday), ("Sal", DayOfWeek.Tuesday), ("Çar", DayOfWeek.Wednesday), ("Per", DayOfWeek.Thursday),
+        ("Cum", DayOfWeek.Friday), ("Cmt", DayOfWeek.Saturday), ("Paz", DayOfWeek.Sunday),
+    };
+
+    void BuildScheduleRows(TableLayoutPanel t)
+    {
+        _chkSched = Check("Yalnızca çalışma saatlerinde kayıt al",
+            "Açıksa video ve adım kaydı sadece seçtiğiniz gün ve saat aralığında çalışır; dışında hiçbir şey kaydedilmez. Kayıt sürerken saat dolarsa kayıt kendiliğinden biter. Ana şalter (Kaydı KAPAT) bundan bağımsız olarak her zaman önceliklidir.");
+        AddWide(t, _chkSched);
+
+        var days = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight };
+        foreach (var (name, day) in DayList)
+        {
+            var c = new CheckBox { Text = name, AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
+            _chkDays[(int)day] = c;
+            days.Controls.Add(c);
+        }
+        AddRow(t, "Günler:", days);
+
+        _dtStart = TimeBox();
+        _dtEnd = TimeBox();
+        var hours = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight };
+        hours.Controls.Add(_dtStart);
+        hours.Controls.Add(new Label { Text = "–", AutoSize = true, Margin = new Padding(6, 6, 6, 0) });
+        hours.Controls.Add(_dtEnd);
+        AddRow(t, "Saat aralığı (başlangıç – bitiş):", hours);
+        _tip.SetToolTip(_dtStart, "Kayıt bu saatten itibaren alınır.");
+        _tip.SetToolTip(_dtEnd, "Kayıt bu saatte biter. Bitiş başlangıçtan küçükse gece yarısını aşar (örn. 22:00 – 06:00 gece vardiyası); ikisi aynıysa gün boyu.");
+
+        _lblSched = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, MaximumSize = new Size(520, 0) };
+        AddWide(t, _lblSched);
+
+        void Sync()
+        {
+            bool on = _chkSched.Checked;
+            foreach (var c in _chkDays) c.Enabled = on;
+            _dtStart.Enabled = _dtEnd.Enabled = on;
+            UpdateSchedHint();
+        }
+        _chkSched.CheckedChanged += (_, _) => Sync();
+        foreach (var c in _chkDays) c.CheckedChanged += (_, _) => UpdateSchedHint();
+        _dtStart.ValueChanged += (_, _) => UpdateSchedHint();
+        _dtEnd.ValueChanged += (_, _) => UpdateSchedHint();
+        _syncSched = Sync;
+    }
+
+    Action _syncSched = () => { };
+
+    static DateTimePicker TimeBox() => new DateTimePicker
+    {
+        Format = DateTimePickerFormat.Custom,
+        CustomFormat = "HH:mm",
+        ShowUpDown = true,
+        Width = 70,
+    };
+
+    static DateTime AtMinute(int m) => DateTime.Today.AddMinutes(m);
+    static int ToMinute(DateTime d) => d.Hour * 60 + d.Minute;
+
+    void UpdateSchedHint()
+    {
+        if (_lblSched == null) return;
+        if (!_chkSched.Checked) { _lblSched.Text = "Kapalı: kayıt, ana şalter açık olduğu sürece 7 gün 24 saat alınır."; return; }
+        if (!_chkDays.Any(c => c.Checked)) { _lblSched.Text = "Hiç gün seçilmedi: kayıt hiçbir zaman alınmaz."; return; }
+        int a = ToMinute(_dtStart.Value), b = ToMinute(_dtEnd.Value);
+        _lblSched.Text = a == b ? "Seçili günlerde gün boyu kayıt alınır."
+            : a < b ? $"Seçili günlerde yalnızca {a / 60:00}:{a % 60:00} – {b / 60:00}:{b % 60:00} arasında kayıt alınır."
+            : $"Seçili günlerde {a / 60:00}:{a % 60:00}'da başlayıp ertesi gün {b / 60:00}:{b % 60:00}'da biten (gece yarısını aşan) aralıkta kayıt alınır.";
     }
 
     TabPage BuildRecording()
@@ -556,6 +634,11 @@ internal sealed class SettingsForm : Form
         _txtLabel.Text = _s.PcLabel;
         _chkAutoDrive.Checked = _s.DeliveryAutoDrive;
         _chkAuto.Checked = _s.AutoRecordEnabled;
+        _chkSched.Checked = _s.ScheduleEnabled;
+        foreach (var (_, day) in DayList) _chkDays[(int)day].Checked = (_s.ScheduleDays & (1 << (int)day)) != 0;
+        _dtStart.Value = AtMinute(_s.ScheduleStartMin);
+        _dtEnd.Value = AtMinute(_s.ScheduleEndMin);
+        _syncSched();
         _numIdle.Value = Math.Clamp(_s.IdleSeconds, (int)_numIdle.Minimum, (int)_numIdle.Maximum);
         _numThreshold.Value = Math.Clamp(_s.MovementThresholdPx, (int)_numThreshold.Minimum, (int)_numThreshold.Maximum);
         _chkClicks.Checked = _s.CountClicks;
@@ -616,6 +699,12 @@ internal sealed class SettingsForm : Form
         n.PcLabel = _txtLabel.Text.Trim();
         n.DeliveryAutoDrive = _chkAutoDrive.Checked;
         n.AutoRecordEnabled = _chkAuto.Checked;
+        n.ScheduleEnabled = _chkSched.Checked;
+        int mask = 0;
+        foreach (var (_, day) in DayList) if (_chkDays[(int)day].Checked) mask |= 1 << (int)day;
+        n.ScheduleDays = mask;
+        n.ScheduleStartMin = ToMinute(_dtStart.Value);
+        n.ScheduleEndMin = ToMinute(_dtEnd.Value);
         n.IdleSeconds = (int)_numIdle.Value;
         n.MovementThresholdPx = (int)_numThreshold.Value;
         n.CountClicks = _chkClicks.Checked;

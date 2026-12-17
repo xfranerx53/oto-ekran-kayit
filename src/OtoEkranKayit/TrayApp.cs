@@ -194,9 +194,20 @@ internal sealed class TrayApp : ApplicationContext
             return $"● Kayıt yapılıyor ({(_mode == Mode.Auto ? "otomatik" : "elle")}) — {Fmt(t)}";
         }
         if (!_s.RecordingEnabled) return "■ Kayıt KAPALI — hiçbir şey kaydedilmiyor";
+        if (!_s.InSchedule(DateTime.Now)) return "◔ Çalışma saati dışı — kayıt yok" + NextStartText();
         if (_locked) return "Oturum kilitli — kayıt yok";
         if (!_s.AutoRecordEnabled) return "Otomatik kayıt kapalı";
         return "Fare hareketi bekleniyor";
+    }
+
+    string NextStartText()
+    {
+        var n = _s.NextScheduleStart(DateTime.Now);
+        if (n == null) return "";
+        var now = DateTime.Now;
+        string day = n.Value.Date == now.Date ? "bugün" : n.Value.Date == now.Date.AddDays(1) ? "yarın"
+            : n.Value.ToString("dddd", new System.Globalization.CultureInfo("tr-TR"));
+        return $" (başlangıç: {day} {n.Value:HH:mm})";
     }
 
     static string Fmt(TimeSpan t) =>
@@ -205,7 +216,7 @@ internal sealed class TrayApp : ApplicationContext
     void UpdateTray(bool force = false)
     {
         var kind = (_mode != Mode.None && _rec.IsRunning) ? IconFactory.Kind.Recording
-                 : _s.RecordingEnabled && _s.AutoRecordEnabled ? IconFactory.Kind.Idle : IconFactory.Kind.Disabled;
+                 : _s.IsRecordingNow() && _s.AutoRecordEnabled ? IconFactory.Kind.Idle : IconFactory.Kind.Disabled;
         if (force || _curKind != kind)
         {
             _curKind = kind;
@@ -221,7 +232,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             IconFactory.Kind.Recording => $"{Paths.AppName} — Kayıt {Fmt(DateTime.UtcNow - _rec.StartedUtc)}",
             IconFactory.Kind.Idle => $"{Paths.AppName} — Fare bekleniyor",
-            _ => $"{Paths.AppName} — {(_s.RecordingEnabled ? "Otomatik kayıt kapalı" : "Kayıt KAPALI")}",
+            _ => $"{Paths.AppName} — {(!_s.RecordingEnabled ? "Kayıt KAPALI" : !_s.InSchedule(DateTime.Now) ? "Çalışma saati dışı" : "Otomatik kayıt kapalı")}",
         };
         if (_stopping) text = $"{Paths.AppName} — Kayıt bitiriliyor…";
         _tray.Text = text.Length > 63 ? text[..63] : text;
@@ -252,9 +263,17 @@ internal sealed class TrayApp : ApplicationContext
 
         if (_locked || _stopping) return;
 
+        // çalışma saati bitti: süren kaydı (elle başlatılmış olsa da) bitir
+        if (_mode != Mode.None && !_s.InSchedule(DateTime.Now))
+        {
+            Log.Info("Çalışma saati bitti — kayıt bitiriliyor");
+            _ = EndRecordingAsync();
+            return;
+        }
+
         if (_mode == Mode.None)
         {
-            if (active && _s.RecordingEnabled && _s.AutoRecordEnabled && now >= _noStartUntil)
+            if (active && _s.IsRecordingNow() && _s.AutoRecordEnabled && now >= _noStartUntil)
                 BeginRecording(Mode.Auto);
         }
         else
@@ -297,7 +316,7 @@ internal sealed class TrayApp : ApplicationContext
 
     bool BeginRecording(Mode mode)
     {
-        if (!_s.RecordingEnabled || _rec.IsRunning || _stopping || _locked) return false;
+        if (!_s.IsRecordingNow() || _rec.IsRunning || _stopping || _locked) return false;
 
         if (!StorageManager.HasEnoughSpace(_s))
         {
@@ -425,9 +444,17 @@ internal sealed class TrayApp : ApplicationContext
 
     bool WarnIfOff()
     {
-        if (_s.RecordingEnabled) return false;
-        Balloon(Paths.AppName, "Kayıt kapalı. Önce açın (Ctrl+Alt+P veya tepsi menüsü).", ToolTipIcon.Info, true);
-        return true;
+        if (!_s.RecordingEnabled)
+        {
+            Balloon(Paths.AppName, "Kayıt kapalı. Önce açın (Ctrl+Alt+P veya tepsi menüsü).", ToolTipIcon.Info, true);
+            return true;
+        }
+        if (!_s.InSchedule(DateTime.Now))
+        {
+            Balloon(Paths.AppName, "Çalışma saati dışı — kayıt alınmıyor." + NextStartText(), ToolTipIcon.Info, true);
+            return true;
+        }
+        return false;
     }
 
     public void ToggleAuto()
@@ -524,7 +551,7 @@ internal sealed class TrayApp : ApplicationContext
         _steps.Configure(_s);
         if (startupChanged) Startup.Apply(_s.StartWithWindows);
         if (hotkeyChanged) _hk.Register(_s.HotkeysEnabled);
-        bool mustStop = !_s.RecordingEnabled ? _rec.IsRunning : !_s.AutoRecordEnabled && _mode == Mode.Auto;
+        bool mustStop = !_s.IsRecordingNow() ? _rec.IsRunning : !_s.AutoRecordEnabled && _mode == Mode.Auto;
         if (mustStop && !_stopping) _ = EndRecordingAsync();
         _forceX264 = false;
         _skipAudio = false;

@@ -245,6 +245,9 @@ internal static class Packages
                 Guncelleme = DateTime.Now.ToString("s"),
                 KayitAcik = s.RecordingEnabled,
                 OtomatikKayit = s.AutoRecordEnabled,
+                CalismaSaatleri = s.ScheduleEnabled
+                    ? $"{s.ScheduleStartMin / 60:00}:{s.ScheduleStartMin % 60:00}-{s.ScheduleEndMin / 60:00}:{s.ScheduleEndMin % 60:00}, günler maskesi {s.ScheduleDays}"
+                    : "kapalı (7/24)",
                 AdimKaydi = s.LearningEnabled,
                 HareketsizSaniye = s.IdleSeconds,
                 VideoTeslimi = s.DeliverVideos,

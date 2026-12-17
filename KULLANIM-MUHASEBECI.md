@@ -24,6 +24,7 @@ Tepsi ikonu → **Öğrenme: görevi bitir** (zorunlu değil; 3 dakika işlem ya
 ## Neler kaydedilir, neler kaydedilmez?
 - Kaydedilir: tıklamalar, yazılanlar, hangi pencerede olduğunuz, ekran görüntüleri, notlarınız.
 - **Şifre alanlarına yazılanlar kaydedilmez.**
+- Çalışma saatleri tanımlıysa (Ayarlar → Genel) program sadece o gün ve saatlerde kayıt alır; dışında tepsi ikonu gri olur ve "Çalışma saati dışı" yazar.
 - Kayıt sırasında tepsi ikonu kırmızıdır. Kaydı durdurmak için `Ctrl+Alt+P` veya sağ tık → **Kaydı KAPAT**
   (video ve adım kaydı birlikte durur; siz açana kadar kapalı kalır).
   Yalnızca adım kaydını kapatmak için: Ayarlar → Öğrenme → *Adım kaydını aç* kutusunu kaldırın.

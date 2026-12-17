@@ -223,6 +223,41 @@ internal static class SelfTest
             check("[kapalı] adım kaydı oturumu açılmadı", !rec.HasSession);
         }
 
+        // Çalışma saatleri: pencere dışında oturum açılmamalı, içinde açılmalı
+        var sch = s.Clone();
+        sch.ScheduleEnabled = true;
+        sch.ScheduleDays = 0b1111111;
+        int nowMin = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
+        sch.ScheduleStartMin = (nowMin + 120) % 1440;
+        sch.ScheduleEndMin = (nowMin + 180) % 1440;
+        check("[saat] pencere dışında kayıt izni yok", !sch.IsRecordingNow());
+        using (var rec = new StepRecorder())
+        {
+            rec.Configure(sch);
+            rec.TestSetContext("Deneme Penceresi - Mikro", "deneme");
+            rec.OnClick(120, 140, "sol");
+            check("[saat] pencere dışında adım oturumu açılmadı", !rec.HasSession);
+        }
+        sch.ScheduleStartMin = (nowMin + 1440 - 60) % 1440;
+        sch.ScheduleEndMin = (nowMin + 60) % 1440;
+        check("[saat] pencere içinde kayıt izni var", sch.IsRecordingNow());
+        // gece yarısını aşan aralık ve gün seçimi
+        var nt = new AppSettings { ScheduleEnabled = true, ScheduleDays = 1 << (int)DayOfWeek.Friday, ScheduleStartMin = 22 * 60, ScheduleEndMin = 6 * 60 };
+        var fri = new DateTime(2026, 12, 18, 23, 0, 0);   // Cuma 23:00 → açık
+        var sat = new DateTime(2026, 12, 19, 5, 0, 0);    // Cumartesi 05:00 (Cuma vardiyasının devamı) → açık
+        var sat2 = new DateTime(2026, 12, 19, 23, 0, 0);  // Cumartesi 23:00 → kapalı
+        var thu = new DateTime(2026, 12, 17, 5, 0, 0);    // Perşembe 05:00 → kapalı
+        check("[saat] gece vardiyası: Cuma 23:00 açık", nt.InSchedule(fri));
+        check("[saat] gece vardiyası: Cumartesi 05:00 açık", nt.InSchedule(sat));
+        check("[saat] gece vardiyası: Cumartesi 23:00 kapalı", !nt.InSchedule(sat2));
+        check("[saat] gece vardiyası: Perşembe 05:00 kapalı", !nt.InSchedule(thu));
+        var wk = new AppSettings { ScheduleEnabled = true, ScheduleDays = 0b0111110, ScheduleStartMin = 8 * 60, ScheduleEndMin = 18 * 60 };
+        check("[saat] hafta içi 08:00 açık", wk.InSchedule(new DateTime(2026, 12, 17, 8, 0, 0)));
+        check("[saat] hafta içi 18:00 kapalı", !wk.InSchedule(new DateTime(2026, 12, 17, 18, 0, 0)));
+        check("[saat] Pazar 10:00 kapalı", !wk.InSchedule(new DateTime(2026, 12, 20, 10, 0, 0)));
+        check("[saat] sonraki başlangıç Cuma 18:30'dan Pazartesi 08:00", wk.NextScheduleStart(new DateTime(2026, 12, 18, 18, 30, 0)) == new DateTime(2026, 12, 21, 8, 0, 0));
+        check("[saat] kapalıyken her zaman açık", new AppSettings().InSchedule(new DateTime(2026, 12, 20, 3, 0, 0)));
+
         line("[BİLGİ] [adım] test tamam");
 
         foreach (var d in new[] { tmp, deliv })
